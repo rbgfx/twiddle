@@ -93,16 +93,34 @@ is over a window or a widget.
 
 ## RBGL integration
 
-Load the adapter and attach Twiddle to an RBGL window:
+Attach Twiddle to an RBGL window. In each frame, describe the widgets and then
+render them over an image of the scene:
 
 ~~~ruby
+require "rbgl"
 require "twiddle/rbgl"
 
-Twiddle::RBGL.attach(window)
+window = RBGL::GUI::Window.new(width: 640, height: 480, title: "Scene")
+gui = Twiddle::RBGL.attach(window)
+speed = 1.0
+
+until window.should_close?
+  gui.frame do |g|
+    g.window("Parameters") { speed = g.slider("speed", speed, 0.0..4.0) }
+  end
+
+  window.context.clear(color: Larb::Color.rgb(0.1, 0.1, 0.2))
+  scene = window.context.framebuffer.to_rgba_bytes
+  gui.render_to(Tessel::Image.from_rgba(window.width, window.height, scene))
+  sleep 1.0 / 60
+end
+window.close
 ~~~
 
-The adapter polls backend events and presents the rendered Tessel image with
-<code>set_pixels</code>.
+<code>frame</code> polls the events of the window, and <code>render_to</code>
+presents the image with <code>set_pixels</code>. Use this loop instead of
+<code>Window#run</code>, which reads the events and presents the framebuffer
+itself. Call <code>render_to</code> without an image to show only the widgets.
 
 ## Development
 
