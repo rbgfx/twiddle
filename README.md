@@ -17,8 +17,8 @@ Twiddle renders compact controls into Tessel images and accepts plain event hash
 
 ## Features
 
-- Buttons, checkboxes, radios, combo boxes, sliders, drags, text fields, and color editors.
-- Progress bars, plots, collapsing headers, tooltips, and scrolling windows.
+- Buttons, checkboxes, radios, combo boxes, list boxes, sliders, drags, text fields, and color editors.
+- Tabs, progress bars, plots, collapsing headers, tooltips, and scrolling windows.
 - Deterministic widget IDs with duplicate detection in debug mode.
 - Logical coordinates with configurable rendering and input scale.
 - Keyboard text input, mouse events, wheel scrolling, and modifier keys.
@@ -82,6 +82,34 @@ option, and it calls the block when the selection changes:
 ~~~ruby
 shading = g.combo("shading", shading, %i[flat gouraud phong])
 ~~~
+
+### Tabs and list boxes
+
+<code>tabs</code> shows a row of names and returns the selected one, so the
+program decides which widgets to draw. It returns the first name when the
+selected one is <code>nil</code> or missing. <code>list_box</code> works like
+<code>combo</code>, but its list stays open. It shows <code>rows</code> options
+at a time, and the mouse wheel scrolls the others:
+
+~~~ruby
+tab = object = nil
+objects = (1..40).map { |number| "Mesh #{number}" }
+size = 1.0
+
+ui.frame(events: []) do |g|
+  g.window("Editor") do
+    tab = g.tabs("view", tab, %w[Objects Render])
+    case tab
+    when "Objects" then object = g.list_box("##objects", object, objects, rows: 5)
+    when "Render" then size = g.slider("size", size, 0.1..4.0)
+    end
+  end
+end
+~~~
+
+Keep the variables outside the frame loop. Both methods call their block when
+the selection changes. The label of a list box appears to the right of the list,
+as in text fields, and <code>tabs</code> uses its label only as an ID.
 
 ### Text fields
 

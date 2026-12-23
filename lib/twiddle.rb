@@ -164,6 +164,7 @@ module Twiddle
       @text_states = {}
       @drag_states = {}
       @headers = {}
+      @list_scrolls = {}
       @focus = @previous_focus = @focus_step = nil
       @text_fields = []
       @window_drag = nil
@@ -248,7 +249,9 @@ module Twiddle
       @window_interaction_allowed = top_at_point.nil? || top_at_point.equal?(state)
       body_height = state[:collapsed] ? 0 : [state[:height] - 22, 0].max
       body = [state[:x], state[:y] + 22, state[:width], body_height]
-      if @input.scroll_y != 0 && !covered && @window_interaction_allowed && point_in_rect?(@input.x, @input.y, body)
+      over_list = Array(state[:lists]).any? { |rectangle| point_in_rect?(@input.x, @input.y, rectangle) }
+      state[:lists] = []
+      if @input.scroll_y != 0 && !covered && !over_list && @window_interaction_allowed && point_in_rect?(@input.x, @input.y, body)
         max_scroll = [state[:content_height] - body_height, 0].max
         state[:scroll_y] = [[state[:scroll_y] - @input.scroll_y * 20, 0].max, max_scroll].min
       end
@@ -371,7 +374,7 @@ module Twiddle
         first = (@popup[:scroll] / 22).floor
         index = over_popup? ? first + ((@input.y - @popup_rect[1]) / 22).floor : nil
         value = options.fetch(index, value) if index && @input.mouse_pressed
-        draw_options(options, value, index, first, rows, x, top, width)
+        draw_options(@overlay, options, value, index, first, rows, x, top, width)
         @popup[:rect] = [x, top, width, rows * 22]
         @popup = nil if toggled || @input.mouse_pressed && @active != id
       elsif toggled
@@ -395,18 +398,69 @@ module Twiddle
     end
     private :option_rows
 
-    def draw_options(options, selected, hovered, first, rows, x, y, width)
-      @overlay.fill_rect(x, y, width, rows * 22, color(:input))
+    def draw_options(list, options, selected, hovered, first, rows, x, y, width)
+      list.fill_rect(x, y, width, rows * 22, color(:input))
       options[first, rows].each_with_index do |option, row|
-        @overlay.fill_rect(x, y + row * 22, width, 22, color(:button_hover)) if first + row == hovered
-        @overlay.fill_rect(x, y + row * 22, 3, 22, color(:accent)) if option == selected
-        @overlay.text(option.to_s, x + 8, y + row * 22 + 5, color(:text))
+        list.fill_rect(x, y + row * 22, width, 22, color(:button_hover)) if first + row == hovered
+        list.fill_rect(x, y + row * 22, 3, 22, color(:accent)) if option == selected
+        list.text(option.to_s, x + 8, y + row * 22 + 5, color(:text))
       end
-      return if rows == options.length
+      return if rows >= options.length
 
-      @overlay.fill_rect(x + width - 4, y + first * rows * 22 / options.length, 4, [rows * rows * 22 / options.length, 4].max, color(:slider))
+      list.fill_rect(x + width - 4, y + first * rows * 22 / options.length, 4, [rows * rows * 22 / options.length, 4].max, color(:slider))
     end
     private :draw_options
+
+    def list_box(label, value, options, rows: 6, width: 160)
+      raise ArgumentError, "list box rows must be positive" unless rows.positive?
+      original = value
+      id = @ids.id("#{label}##list")
+      claim_id(id)
+      x, y = @cursor
+      height = rows * 22
+      range = [options.length - rows, 0].max * 22
+      scroll = @list_scrolls.fetch(id) { ((options.index(value) || 0) - rows + 1) * 22 }
+      hovered = hit?(x, y, width, height)
+      if hovered
+        mark_hover(id)
+        scroll -= @input.scroll_y * 20
+      end
+      @list_scrolls[id] = scroll = scroll.clamp(0, range)
+      @window[:lists] << [x, y, width, height] if @window && range.positive?
+      first = (scroll / 22).floor
+      index = hovered ? first + ((@input.y - y) / 22).floor : nil
+      if index && @input.mouse_pressed
+        @active = id
+        value = options.fetch(index, value)
+      end
+      @draw_list.push_clip(x, y, width, height)
+      draw_options(@draw_list, options, value, index, first, rows, x, y, width)
+      @draw_list.pop_clip
+      advance_past_caption(label, height + 4, width)
+      yield(value) if block_given? && value != original
+      value
+    end
+
+    def tabs(label, value, options)
+      original = value
+      value = options.first unless options.include?(value)
+      left, top = @cursor
+      right = @window ? @window[:x] + @window[:width] - 8 : Float::INFINITY
+      cells = options.map do |option|
+        width = text_width(visible_label(option)) + 16
+        @cursor = [left, @cursor[1] + 24] if @cursor[0] > left && @cursor[0] + width > right
+        x, y = @cursor
+        value = option if draw_button("#{option}###{label}-tab", width, 22, 8)
+        @cursor = [x + width + 2, y]
+        [option, x, y, width]
+      end
+      cells.each { |option, x, y, width| @draw_list.fill_rect(x, y + 20, width, 2, color(:accent)) if option == value }
+      bottom = @cursor[1] + 28
+      @cursor = [left, top]
+      advance(bottom - top, cells.map { |_, x, _, width| x + width - left }.max || 0)
+      yield(value) if block_given? && value != original
+      value
+    end
 
     def slider(label, value, range, width: 160)
       minimum, maximum = range.begin.to_f, range.end.to_f

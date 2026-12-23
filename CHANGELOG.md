@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add `list_box` to select one of several options from a scrolling list that stays open.
+- Add `tabs` to switch between groups of widgets.
 - Add `combo` to select one of several options from a list. The list opens upward near the bottom of the image and scrolls when it does not fit.
 - Show the label of `input_text` and `input_number` to the right of the field. Labels that start with `##` stay hidden.
 - Show the label of `plot_lines` to the right of the plot. It was ignored.

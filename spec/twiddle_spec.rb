@@ -450,6 +450,127 @@ RSpec.describe Twiddle do
     end
   end
 
+  describe "list_box" do
+    let(:ui) { Twiddle::Context.new }
+    let(:state) { { size: 9, changes: [] } }
+
+    def step(*events, options: (1..20).to_a, **window)
+      ui.frame(events: events) do |g|
+        g.window("panel", x: 0, y: 0, width: 200, height: 122, **window) do
+          state[:size] = g.list_box("size", state[:size], options, rows: 4, width: 100) { |size| state[:changes] << size }
+          g.label("below")
+        end
+        yield g if block_given?
+      end
+    end
+
+    def rows
+      ui.draw_list.commands.select { |command| command[0] == :text && command[1].match?(/\A\d+\z/) }.map { |command| [command[1].to_i, command[3] - 5] }
+    end
+
+    def below = ui.draw_list.commands.find { |command| command[0, 2] == [:text, "below"] }[3]
+
+    it "shows the selected option at first and selects the option that is clicked" do
+      step
+      expect(rows).to eq([[6, 30], [7, 52], [8, 74], [9, 96]])
+      step({ type: :mouse_press, x: 20, y: 60 })
+      step({ type: :mouse_release, x: 20, y: 60 })
+
+      expect(state).to eq(size: 7, changes: [7])
+      expect(rows.map(&:first)).to eq([6, 7, 8, 9])
+      expect(ui.wants_mouse?).to be(true)
+    end
+
+    it "scrolls from the first to the last option without moving its window" do
+      step
+      position = below
+      wheel = ->(dy) { step({ type: :mouse_move, x: 20, y: 60 }, { type: :scroll, dy: dy }) }
+      wheel.call(1000)
+      expect(rows).to eq([[1, 30], [2, 52], [3, 74], [4, 96]])
+      wheel.call(-1000)
+      expect(rows.map(&:first)).to eq([17, 18, 19, 20])
+      wheel.call(-1000)
+      expect(below).to eq(position)
+
+      step({ type: :mouse_move, x: 150, y: 60 }, { type: :scroll, dy: -1000 })
+      step
+      expect(below).to be < position
+      expect(rows.map(&:first)).to eq([17, 18, 19, 20])
+    end
+
+    it "leaves the wheel to its window when every option fits" do
+      step(options: [1, 2])
+      position = below
+      step({ type: :mouse_move, x: 20, y: 60 }, { type: :scroll, dy: -1000 }, options: [1, 2])
+      step(options: [1, 2])
+      expect(below).to be < position
+      expect(rows.length).to eq(2)
+    end
+
+    it "ignores clicks on empty rows and behind other windows, and accepts a shorter list" do
+      step({ type: :mouse_press, x: 20, y: 90 }, options: [1, 2])
+      expect(state).to eq(size: 9, changes: [])
+      step(options: [])
+      expect(rows).to eq([])
+
+      cover = ->(g) { g.window("cover", x: 0, y: 0, width: 200, height: 122) {} }
+      step(&cover)
+      step({ type: :mouse_press, x: 20, y: 60 }, { type: :scroll, dy: 5 }, &cover)
+      expect(state).to eq(size: 9, changes: [])
+      expect { ui.frame { |g| g.list_box("none", 1, [1], rows: 0) } }.to raise_error(ArgumentError, "list box rows must be positive")
+    end
+  end
+
+  describe "tabs" do
+    let(:ui) { Twiddle::Context.new }
+    let(:changes) { [] }
+
+    def step(tab, *events, options: %w[Scene Camera Stats], width: 300)
+      ui.frame(events: events) do |g|
+        g.window("panel", x: 0, y: 0, width: width, height: 200) do
+          tab = g.tabs("view", tab, options) { |name| changes << name }
+          g.label("below")
+        end
+      end
+      tab
+    end
+
+    def placed(*names)
+      ui.draw_list.commands.select { |command| command[0] == :text && names.include?(command[1]) }.map { |command| command[1, 3] }
+    end
+
+    it "returns the clicked tab and marks it" do
+      expect(step("Scene")).to eq("Scene")
+      expect(placed("Scene", "Camera", "Stats", "below")).to eq([["Scene", 16, 35], ["Camera", 64, 35], ["Stats", 118, 35], ["below", 8, 58]])
+      step("Scene", { type: :mouse_press, x: 70, y: 40 })
+      expect(step("Scene", { type: :mouse_release, x: 70, y: 40 })).to eq("Camera")
+      expect(changes).to eq(["Camera"])
+
+      image = ui.render(Tessel::Image.new(300, 200))
+      accent = ui.theme[:accent]
+      expect([image[20, 51], image[70, 51], image[130, 51]].map { |color| color == accent }).to eq([false, true, false])
+    end
+
+    it "falls back to the first tab when the selected one is missing" do
+      expect(step(nil)).to eq("Scene")
+      expect(step("Camera", options: %w[Scene Stats])).to eq("Scene")
+      expect(changes).to eq(%w[Scene Scene])
+      expect(step("Camera", options: [])).to be_nil
+    end
+
+    it "wraps tabs that do not fit in the window" do
+      step("Scene", width: 130)
+      expect(placed("Scene", "Camera", "Stats", "below")).to eq([["Scene", 16, 35], ["Camera", 64, 35], ["Stats", 16, 59], ["below", 8, 82]])
+      step("Scene", { type: :mouse_press, x: 20, y: 60 }, width: 130)
+      expect(step("Scene", { type: :mouse_release, x: 20, y: 60 }, width: 130)).to eq("Stats")
+    end
+
+    it "keeps tab groups with equal names apart" do
+      ui = Twiddle::Context.new(debug: true)
+      expect { ui.frame { |g| 2.times { |index| g.tabs("group #{index}", "A", %w[A B]) } } }.not_to raise_error
+    end
+  end
+
   it "returns to the left margin after same_line" do
     ui = Twiddle::Context.new
     ui.frame do |g|
