@@ -501,7 +501,9 @@ module Twiddle
       cursor_x += x + 4 - state[:scroll]
       @draw_list.line(cursor_x, y + 4, cursor_x, y + 19, color(:text)) if @focus == id
       @draw_list.pop_clip
-      advance(26, width)
+      caption = visible_label(label)
+      text(caption, x + width + 8, y + 5) unless caption.empty?
+      advance(26, caption.empty? ? width : width + 8 + text_width(caption))
       yield(state[:value]) if block_given? && state[:value] != original
       state[:value]
     end

@@ -260,12 +260,24 @@ RSpec.describe Twiddle do
       type({ char: "M" * 20 }, width: 60)
       image = Tessel::Image.new(200, 26, fill: [0, 0, 0, 255])
       ui.render(image)
-      background = image.bytes.unpack("N*").each_slice(200).flat_map { |row| row.drop(60) }.uniq
+      background = image.bytes.unpack("N*").each_slice(200).flat_map { |row| row[60, 8] }.uniq
       cursor = ui.draw_list.commands.find { |command| command.first == :line }
 
       expect(background).to eq([0x000000ff])
       expect(cursor[1]).to be_between(4, 59)
     end
+  end
+
+  it "shows the label of a text field beside it unless it is only an ID" do
+    ui = Twiddle::Context.new
+    ui.frame do |g|
+      g.input_text("name", "Ada", width: 100)
+      g.input_number("##count", 3, range: 0..9, width: 100)
+    end
+    texts = ui.draw_list.commands.select { |command| command.first == :text }
+
+    expect(texts.map { |command| command[1] }).to eq(%w[Ada name 3])
+    expect(texts[1][2]).to be > 100
   end
 
   it "hides ID suffixes in every widget label" do
