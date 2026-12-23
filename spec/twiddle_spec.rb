@@ -179,6 +179,82 @@ RSpec.describe Twiddle do
     expect(open).to be(false)
   end
 
+  it "hides ID suffixes in every widget label" do
+    ui = Twiddle::Context.new
+    ui.frame do |g|
+      g.window("panel##1") do
+        g.slider("speed##2", 1.0, 0.0..2.0)
+        g.drag("angle##3", 1.0)
+        g.checkbox("on##4", true)
+        g.color_edit("tint##5", [1, 2, 3])
+      end
+    end
+    texts = ui.draw_list.commands.select { |command| command.first == :text }.map { |command| command[1] }
+
+    expect(texts).to eq(["panel", "speed: 1.0", "angle: 1.0", "on", "tint R: 1", "tint G: 2", "tint B: 3"])
+  end
+
+  it "shows a different mark for checked and selected states" do
+    render = lambda do |checked, selected|
+      ui = Twiddle::Context.new
+      ui.frame do |g|
+        g.checkbox("a", checked)
+        g.radio("b", selected, :b)
+      end
+      image = Tessel::Image.new(160, 50)
+      ui.render(image)
+      [image[12, 11], image[12, 33]]
+    end
+
+    expect(render.call(true, :b)).to all(eq([100, 180, 240, 255]))
+    expect(render.call(false, :a)).not_to include([100, 180, 240, 255])
+  end
+
+  it "keeps slider labels clear of the previous widget" do
+    ui = Twiddle::Context.new
+    ui.frame do |g|
+      g.button("go")
+      g.slider("speed", 1.0, 0.0..2.0)
+    end
+    label = ui.draw_list.commands.find { |command| command.first == :text && command[1].start_with?("speed") }
+
+    expect(label[3]).to be >= 22
+  end
+
+  it "returns to the left margin after same_line" do
+    ui = Twiddle::Context.new
+    ui.frame do |g|
+      g.button("a")
+      g.same_line
+      g.button("b")
+      g.same_line
+      g.button("c")
+      g.indent(5)
+      g.button("d")
+      g.button("e")
+    end
+    buttons = ui.draw_list.commands.select { |command| command.first == :fill_rect }
+
+    expect(buttons.map { |command| command[1, 2] }).to eq([[0, 0], [110, 0], [220, 0], [5, 22], [5, 44]])
+  end
+
+  it "scales plots with a small range and skips non-finite values" do
+    ui = Twiddle::Context.new
+    ui.frame { |g| g.plot_lines("small", [0.0, 0.5, Float::NAN, 0.5, 0.0], width: 40, height: 20) }
+    lines = ui.draw_list.commands.select { |command| command.first == :line }
+
+    expect(lines.map { |command| command[1, 4] }).to eq([[0, 20.0, 10, 0.0], [30, 0.0, 40, 20.0]])
+  end
+
+  it "does not hide errors raised by a numeric input block" do
+    ui = Twiddle::Context.new
+    ui.frame(events: [{ type: :mouse_press, x: 5, y: 5 }]) { |g| g.input_number("n", 1, range: 0..100) }
+
+    expect do
+      ui.frame(events: [{ type: :key_press, char: "2" }]) { |g| g.input_number("n", 1, range: 0..100) { raise ArgumentError, "mine" } }
+    end.to raise_error(ArgumentError, "mine")
+  end
+
   it "draws every window, not only the first" do
     ui = Twiddle::Context.new
     ui.frame do |g|

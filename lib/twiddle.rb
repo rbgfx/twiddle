@@ -169,6 +169,7 @@ module Twiddle
       @draw_list.clear
       @overlay.clear
       @cursor = [0, 0]
+      @line_x = 0
       @hot = nil
       @wants_mouse = @wants_keyboard = false
       @last_y = nil
@@ -218,14 +219,17 @@ module Twiddle
       end
       @draw_list.fill_rect(state[:x], state[:y], state[:width], visible_height(state), color(:window))
       @draw_list.fill_rect(state[:x], state[:y], state[:width], 22, color(:title))
-      text(title, state[:x] + 8, state[:y] + 5)
-      text(state[:collapsed] ? "+" : "-", state[:x] + state[:width] - 14, state[:y] + 5)
+      text(visible_label(title), state[:x] + 8, state[:y] + 5)
+      @draw_list.fill_rect(state[:x] + state[:width] - 14, state[:y] + 10, 7, 1, color(:text))
+      @draw_list.fill_rect(state[:x] + state[:width] - 11, state[:y] + 7, 1, 7, color(:text)) if state[:collapsed]
       previous = @cursor
       previous_last_y = @last_y
+      previous_line_x = @line_x
       previous_window = @window
       previous_interaction_clip = @interaction_clip
       @cursor = [state[:x] + 8, state[:y] + 30]
       @cursor[1] -= state[:scroll_y]
+      @line_x = @cursor[0]
       @last_y = nil
       @window = state
       @interaction_clip = body
@@ -243,6 +247,7 @@ module Twiddle
       end
       @window_interaction_allowed = previous_window_interaction if defined?(previous_window_interaction)
       @cursor = previous if previous
+      @line_x = previous_line_x if defined?(previous_line_x)
       @last_y = previous_last_y if defined?(previous_last_y)
       @window = previous_window if defined?(previous_window)
       @interaction_clip = previous_interaction_clip if defined?(previous_interaction_clip)
@@ -258,6 +263,10 @@ module Twiddle
     def pop_id = @ids.pop
 
     def button(label, width: 100, height: 22)
+      draw_button(label, width, height, 6)
+    end
+
+    def draw_button(label, width, height, inset)
       id = @ids.id(label)
       claim_id(id)
       x, y = @cursor
@@ -266,14 +275,18 @@ module Twiddle
       @active = id if hovered && @input.mouse_pressed
       clicked = @active == id && @input.mouse_released && hovered
       @draw_list.fill_rect(x, y, width, height, hovered ? color(:button_hover) : color(:button))
-      text(label.split("##", 2).first, x + 6, y + 5)
+      text(visible_label(label), x + inset, y + 5)
       advance(height)
       clicked
     end
+    private :draw_button
 
     def checkbox(label, value)
-      changed = button("[#{value ? "x" : " "}] #{label}##checkbox", width: 150)
+      x, y = @cursor
+      changed = draw_button("#{label}##checkbox", 150, 22, 24)
       value = !value if changed
+      @draw_list.rect(x + 6, y + 5, 12, 12, color(:text))
+      @draw_list.fill_rect(x + 9, y + 8, 6, 6, color(:accent)) if value
       yield(value) if changed && block_given?
       value
     end
@@ -281,17 +294,30 @@ module Twiddle
     def collapsing_header(label, open: true)
       id = @ids.id("#{label}##header")
       current = @headers.fetch(id, open)
-      if button("#{current ? "v" : ">"} #{label}##header", width: 200)
+      x, y = @cursor
+      if draw_button("#{label}##header", 200, 22, 24)
         current = !current
         @headers[id] = current
+      end
+      4.times do |step|
+        length = 7 - step * 2
+        if current
+          @draw_list.fill_rect(x + 8 + step, y + 9 + step, length, 1, color(:text))
+        else
+          @draw_list.fill_rect(x + 9 + step, y + 7 + step, 1, length, color(:text))
+        end
       end
       yield self if current && block_given?
       current
     end
 
     def radio(label, selected, value)
-      changed = button("#{selected == value ? "(*)" : "( )"} #{label}##radio-#{value}", width: 150)
+      x, y = @cursor
+      changed = draw_button("#{label}##radio-#{value}", 150, 22, 24)
       selected = value if changed
+      points = [[x + 12, y + 5], [x + 18, y + 11], [x + 12, y + 17], [x + 6, y + 11]]
+      points.each_with_index { |point, index| @draw_list.line(*point, *points[index - 1], color(:text)) }
+      @draw_list.fill_rect(x + 10, y + 9, 5, 5, color(:accent)) if selected == value
       yield(selected) if changed && block_given?
       selected
     end
@@ -319,9 +345,9 @@ module Twiddle
       end
       value = [[value.to_f, minimum].max, maximum].min
       value = value.round if integer
-      @draw_list.fill_rect(x, y + 7, width, 4, color(:slider))
-      @draw_list.fill_rect(x, y + 7, ((value - minimum) / (maximum - minimum) * width).round, 4, color(:accent))
-      text("#{label}: #{value.round(3)}", x, y - 12)
+      text("#{visible_label(label)}: #{value.round(3)}", x, y)
+      @draw_list.fill_rect(x, y + 12, width, 4, color(:slider))
+      @draw_list.fill_rect(x, y + 12, ((value - minimum) / (maximum - minimum) * width).round, 4, color(:accent))
       advance(24)
       yield(value) if block_given? && value != original
       value
@@ -331,16 +357,14 @@ module Twiddle
       original = value
       raise ArgumentError, "numeric input range must increase" unless range.end > range.begin
       raise ArgumentError, "numeric input step must be positive" if step && step.to_f <= 0
-      raw = input_text(label, value, width: width)
-      parsed = Float(raw)
-      raise ArgumentError unless parsed.finite?
+      parsed = Float(input_text(label, value, width: width), exception: false)
+      return original unless parsed&.finite?
+
       parsed = (parsed / step).round * step if step
       parsed = [[parsed, range.begin.to_f].max, range.end.to_f].min
       parsed = parsed.round if value.is_a?(Integer)
       yield(parsed) if block_given? && parsed != original
       parsed
-    rescue ArgumentError
-      original
     end
 
     def drag(label, value, speed: 1.0, range: nil, width: 160)
@@ -361,7 +385,7 @@ module Twiddle
       if range
         value = [[value.to_f, range.begin.to_f].max, range.end.to_f].min
       end
-      text("#{label}: #{value.round(3)}", x, y)
+      text("#{visible_label(label)}: #{value.round(3)}", x, y)
       advance(24)
       yield(value) if block_given? && value != state.fetch(:last_value, value)
       state[:last_value] = value
@@ -374,7 +398,7 @@ module Twiddle
       channels = value.dup
       names = alpha ? %w[R G B A] : %w[R G B]
       names.each_with_index do |name, index|
-        channels[index] = slider("#{label} #{name}##{label}-#{name}", channels[index], 0..255, width: width)
+        channels[index] = slider("#{visible_label(label)} #{name}###{label}-#{name}", channels[index], 0..255, width: width)
       end
       channels
     end
@@ -450,7 +474,7 @@ module Twiddle
 
     def same_line(x = nil)
       @cursor[1] = @last_y if @last_y
-      @cursor[0] = x || @cursor[0] + 110
+      @cursor[0] = x || (@last_x || @cursor[0]) + 110
     end
 
     def spacing(amount = 8)
@@ -459,20 +483,25 @@ module Twiddle
 
     def indent(amount = 20)
       @cursor[0] += amount
+      @line_x += amount
     end
 
     def unindent(amount = 20)
       @cursor[0] -= amount
+      @line_x -= amount
     end
 
     def plot_lines(_label, values, height: 40, width: 160, minimum: nil, maximum: nil)
-      return advance(height) if values.empty?
+      finite = values.select { |value| value.to_f.finite? }
+      return advance(height) if finite.empty?
       x, y = @cursor
-      minimum ||= values.min
-      maximum ||= values.max
+      minimum ||= finite.min
+      maximum ||= finite.max
       raise ArgumentError, "plot range must not descend" if maximum < minimum
-      span = [maximum - minimum, 1].max
+      span = maximum == minimum ? 1 : maximum - minimum
       values.each_cons(2).with_index do |(left, right), index|
+        next unless left.to_f.finite? && right.to_f.finite?
+
         x1 = x + index * width / [values.length - 1, 1].max
         x2 = x + (index + 1) * width / [values.length - 1, 1].max
         left_ratio = [[(left - minimum).to_f / span, 0].max, 1].min
@@ -542,6 +571,10 @@ module Twiddle
       @draw_list.text(value.to_s, x, y, color(:text))
     end
 
+    def visible_label(label)
+      label.to_s.split("##", 2).first.to_s
+    end
+
     def text_width(value)
       @font.measure(value.to_s).first
     end
@@ -575,8 +608,8 @@ module Twiddle
     end
 
     def advance(amount = 24)
-      @last_y = @cursor[1]
-      @cursor[1] += amount
+      @last_x, @last_y = @cursor
+      @cursor = [@line_x, @cursor[1] + amount]
     end
 
     def hit?(x, y, width, height)
