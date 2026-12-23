@@ -89,9 +89,6 @@ The label appears to the right of the field. Start the label with
 <code>##</code> to hide it.
 
 A click focuses a field and puts the cursor at the end of the text. A click on
-The label appears to the right of the field. Start the label with
-<code>##</code> to hide it.
-
 the focused field moves the cursor. Left, Right, Home, End, Backspace, and
 Delete edit the text. Tab and Shift-Tab move between the fields of the current
 frame. Enter and Escape leave the field. <code>wants_keyboard?</code> is true
