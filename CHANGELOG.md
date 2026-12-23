@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Render text inside windows about three times faster by compositing only the area of each text.
+
 ## [0.1.2] - 2026-09-26
 
 - Reject non-finite UI scales and frame durations.

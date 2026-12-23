@@ -551,10 +551,21 @@ module Twiddle
       return unless @font
       return @font.draw(image, x, y, value, color: color) unless clip
 
-      layer = Tessel::Image.new(image.width, image.height)
-      @font.draw(layer, x, y, value, color: color)
-      rectangle = clipped([clip[0], clip[1], clip[2], clip[3]], [0, 0, image.width, image.height])
-      image.blit(layer, rectangle[0], rectangle[1], sx: rectangle[0], sy: rectangle[1], w: rectangle[2], h: rectangle[3], blend: :alpha) if rectangle
+      x, y = Integer(x), Integer(y)
+      visible = clipped(clip, [0, 0, image.width, image.height])
+      rectangle = visible && clipped(text_bounds(value, x, y), visible)
+      return unless rectangle
+
+      layer = Tessel::Image.new(rectangle[2], rectangle[3])
+      @font.draw(layer, x - rectangle[0], y - rectangle[1], value, color: color)
+      image.blit(layer, rectangle[0], rectangle[1], blend: :alpha)
+    end
+
+    # Glyphs can extend past their advance, so allow one line height on each side.
+    def text_bounds(value, x, y)
+      width, height = @font.measure(value)
+      margin = @font.line_height
+      [x - margin, y - margin, width + margin * 2, height + margin * 2]
     end
 
     def advance(amount = 24)
