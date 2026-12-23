@@ -278,15 +278,15 @@ module Twiddle
 
     def label(value)
       text(value, @cursor[0], @cursor[1])
-      advance
+      advance(24, text_width(value))
       nil
     end
 
     def push_id(value) = @ids.push(value)
     def pop_id = @ids.pop
 
-    def button(label, width: 100, height: 22)
-      draw_button(label, width, height, 6)
+    def button(label, width: nil, height: 22)
+      draw_button(label, width || fitted_width(label, 6, 100), height, 6)
     end
 
     def draw_button(label, width, height, inset)
@@ -299,14 +299,14 @@ module Twiddle
       clicked = @active == id && @input.mouse_released && hovered
       @draw_list.fill_rect(x, y, width, height, hovered ? color(:button_hover) : color(:button))
       text(visible_label(label), x + inset, y + 5)
-      advance(height)
+      advance(height, width)
       clicked
     end
     private :draw_button
 
     def checkbox(label, value)
       x, y = @cursor
-      changed = draw_button("#{label}##checkbox", 150, 22, 24)
+      changed = draw_button("#{label}##checkbox", fitted_width(label, 24, 150), 22, 24)
       value = !value if changed
       @draw_list.rect(x + 6, y + 5, 12, 12, color(:text))
       @draw_list.fill_rect(x + 9, y + 8, 6, 6, color(:accent)) if value
@@ -318,7 +318,7 @@ module Twiddle
       id = @ids.id("#{label}##header")
       current = @headers.fetch(id, open)
       x, y = @cursor
-      if draw_button("#{label}##header", 200, 22, 24)
+      if draw_button("#{label}##header", fitted_width(label, 24, 200), 22, 24)
         current = !current
         @headers[id] = current
       end
@@ -336,7 +336,7 @@ module Twiddle
 
     def radio(label, selected, value)
       x, y = @cursor
-      changed = draw_button("#{label}##radio-#{value}", 150, 22, 24)
+      changed = draw_button("#{label}##radio-#{value}", fitted_width(label, 24, 150), 22, 24)
       selected = value if changed
       points = [[x + 12, y + 5], [x + 18, y + 11], [x + 12, y + 17], [x + 6, y + 11]]
       points.each_with_index { |point, index| @draw_list.line(*point, *points[index - 1], color(:text)) }
@@ -368,10 +368,11 @@ module Twiddle
       end
       value = [[value.to_f, minimum].max, maximum].min
       value = value.round if integer
-      text("#{visible_label(label)}: #{value.round(3)}", x, y)
+      caption = "#{visible_label(label)}: #{value.round(3)}"
+      text(caption, x, y)
       @draw_list.fill_rect(x, y + 12, width, 4, color(:slider))
       @draw_list.fill_rect(x, y + 12, ((value - minimum) / (maximum - minimum) * width).round, 4, color(:accent))
-      advance(24)
+      advance(24, [width, text_width(caption)].max)
       yield(value) if block_given? && value != original
       value
     end
@@ -408,8 +409,9 @@ module Twiddle
       if range
         value = [[value.to_f, range.begin.to_f].max, range.end.to_f].min
       end
-      text("#{visible_label(label)}: #{value.round(3)}", x, y)
-      advance(24)
+      caption = "#{visible_label(label)}: #{value.round(3)}"
+      text(caption, x, y)
+      advance(24, [width, text_width(caption)].max)
       yield(value) if block_given? && value != state.fetch(:last_value, value)
       state[:last_value] = value
       value
@@ -456,7 +458,7 @@ module Twiddle
       cursor_x += x + 4 - state[:scroll]
       @draw_list.line(cursor_x, y + 4, cursor_x, y + 19, color(:text)) if @focus == id
       @draw_list.pop_clip
-      advance(26)
+      advance(26, width)
       yield(state[:value]) if block_given? && state[:value] != original
       state[:value]
     end
@@ -466,7 +468,7 @@ module Twiddle
       x, y = @cursor
       @draw_list.fill_rect(x, y, width, 8, color(:progress_background))
       @draw_list.fill_rect(x, y, (width * value).round, 8, color(:progress))
-      advance(16)
+      advance(16, width)
     end
 
     def separator
@@ -489,7 +491,7 @@ module Twiddle
 
     def same_line(x = nil)
       @cursor[1] = @last_y if @last_y
-      @cursor[0] = x || (@last_x || @cursor[0]) + 110
+      @cursor[0] = x || (@last_x || @cursor[0]) + [(@last_width || 0) + 10, 110].max
     end
 
     def spacing(amount = 8)
@@ -508,7 +510,7 @@ module Twiddle
 
     def plot_lines(_label, values, height: 40, width: 160, minimum: nil, maximum: nil)
       finite = values.select { |value| value.to_f.finite? }
-      return advance(height) if finite.empty?
+      return advance(height, width) if finite.empty?
       x, y = @cursor
       minimum ||= finite.min
       maximum ||= finite.max
@@ -525,7 +527,7 @@ module Twiddle
         y2 = y + height - right_ratio * height
         @draw_list.line(x1, y1, x2, y2, color(:plot))
       end
-      advance(height)
+      advance(height, width)
     end
 
     def render(image)
@@ -624,6 +626,10 @@ module Twiddle
       label.to_s.split("##", 2).first.to_s
     end
 
+    def fitted_width(label, inset, minimum)
+      [minimum, inset + text_width(visible_label(label)) + 6].max
+    end
+
     def text_width(value)
       @font.measure(value.to_s).first
     end
@@ -673,8 +679,9 @@ module Twiddle
       [x - margin, y - margin, width + margin * 2, height + margin * 2]
     end
 
-    def advance(amount = 24)
+    def advance(amount = 24, width = 0)
       @last_x, @last_y = @cursor
+      @last_width = width
       @cursor = [@line_x, @cursor[1] + amount]
     end
 

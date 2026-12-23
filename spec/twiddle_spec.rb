@@ -298,6 +298,32 @@ RSpec.describe Twiddle do
     expect(label[3]).to be >= 22
   end
 
+  it "widens a button to its label unless a width is given" do
+    ui = Twiddle::Context.new
+    label = "Save screenshot as"
+    ui.frame { |g| g.button(label); g.button(label, width: 40); g.checkbox(label * 2, false) }
+    widths = ui.draw_list.commands.select { |command| command[0] == :fill_rect }.map { |command| command[3] }
+
+    expect(widths).to eq([12 + 6 * label.length, 40, 30 + 12 * label.length])
+  end
+
+  it "places same_line after wide widgets" do
+    ui = Twiddle::Context.new
+    ui.frame do |g|
+      g.button("a")
+      g.same_line
+      g.button("b", width: 150)
+      g.same_line
+      g.button("c")
+      g.slider("d", 1, 0..2, width: 200)
+      g.same_line
+      g.button("e")
+    end
+    buttons = ui.draw_list.commands.select { |command| command[0] == :fill_rect && command[4] == 22 }
+
+    expect(buttons.map { |command| command[1, 2] }).to eq([[0, 0], [110, 0], [270, 0], [210, 22]])
+  end
+
   it "returns to the left margin after same_line" do
     ui = Twiddle::Context.new
     ui.frame do |g|
