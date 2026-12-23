@@ -312,7 +312,9 @@ module Twiddle
     def pop_id = @ids.pop
 
     def button(label, width: nil, height: 22)
-      draw_button(label, width || fitted_width(label, 6, 100), height, 6)
+      clicked = draw_button(label, width || fitted_width(label, 6, 100), height, 6)
+      yield if clicked && block_given?
+      clicked
     end
 
     def draw_button(label, width, height, inset)
@@ -552,6 +554,7 @@ module Twiddle
       expected = alpha ? 4 : 3
       raise ArgumentError, "color must have #{expected} channels" unless value.length == expected
       channels = value.dup
+      x, y = @cursor
       hovered = false
       names = alpha ? %w[R G B A] : %w[R G B]
       names.each_with_index do |name, index|
@@ -559,6 +562,9 @@ module Twiddle
         hovered ||= @widget_hovered
       end
       @widget_hovered = hovered
+      @draw_list.fill_rect(x + width + 8, y, 22, expected * 24 - 8, [*channels, 255].first(4).map(&:round))
+      @last_width = [@last_width, width + 30].max
+      yield(channels) if block_given? && channels != value
       channels
     end
 
@@ -644,7 +650,7 @@ module Twiddle
 
     def plot_lines(label, values, height: 40, width: 160, minimum: nil, maximum: nil)
       finite = values.select { |value| value.to_f.finite? }
-      return advance_past_caption(label, height, width) if finite.empty?
+      return advance_past_caption(label, height + 4, width) if finite.empty?
       x, y = @cursor
       minimum ||= finite.min
       maximum ||= finite.max
@@ -661,7 +667,7 @@ module Twiddle
         y2 = y + height - right_ratio * height
         @draw_list.line(x1, y1, x2, y2, color(:plot))
       end
-      advance_past_caption(label, height, width)
+      advance_past_caption(label, height + 4, width)
     end
 
     def render(image)

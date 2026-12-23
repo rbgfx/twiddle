@@ -36,6 +36,37 @@ RSpec.describe Twiddle do
     expect(clicked).to eq([nil, 0, 1])
   end
 
+  it "calls the button block once per click" do
+    ui = Twiddle::Context.new
+    count = 0
+    [:mouse_press, :mouse_release, :mouse_move].each do |type|
+      ui.frame(events: [{ type: type, x: 20, y: 10 }]) { |g| g.button("reset") { count += 1 } }
+    end
+    expect(count).to eq(1)
+  end
+
+  it "shows the edited color and reports changes" do
+    ui = Twiddle::Context.new
+    changes = []
+    color = [255, 0, 0]
+    draw = lambda do |*events|
+      ui.frame(events: events) { |g| color = g.color_edit("tint", color) { |value| changes << value } }
+      ui.render(Tessel::Image.new(200, 80))
+    end
+
+    expect(draw.call[175, 30]).to eq([255, 0, 0, 255])
+    expect(draw.call({ type: :mouse_press, x: 159, y: 26 })[175, 30]).to eq([*color, 255])
+    expect(color[1]).to be > 250
+    expect(changes).to eq([color])
+  end
+
+  it "leaves room between a plot and the next widget" do
+    ui = Twiddle::Context.new
+    ui.frame { |g| g.plot_lines("##load", [0, 0], height: 40); g.label("next") }
+    line, text = ui.draw_list.commands
+    expect(text[3]).to be > line[4]
+  end
+
   it "uses deterministic IDs and keeps invisible suffixes" do
     stack = Twiddle::IdStack.new
 

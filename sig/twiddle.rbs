@@ -5,6 +5,8 @@ module Twiddle
     def wants_mouse?: () -> bool
     def wants_mouse_at?: (Numeric x, Numeric y) -> bool
     def wants_keyboard?: () -> bool
+    def button: (String label, ?width: Numeric?, ?height: Numeric) ?{ () -> untyped } -> bool
+    def color_edit: (String label, Array[Numeric] value, ?alpha: bool, ?width: Numeric) ?{ (Array[Numeric] value) -> untyped } -> Array[Numeric]
     def tabs: [T] (String label, T? value, Array[T] options) ?{ (T value) -> untyped } -> T?
     def list_box: [T] (String label, T? value, Array[T] options, ?rows: Integer, ?width: Numeric) ?{ (T value) -> untyped } -> T?
   end

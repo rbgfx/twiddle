@@ -72,6 +72,46 @@ Pass <code>delta_time:</code> to <code>frame</code> for tooltip timing and
 provide raw events with types such as <code>:mouse_press</code>,
 <code>:mouse_move</code>, <code>:scroll</code>, and <code>:key_press</code>.
 
+### Widgets
+
+Call the widgets inside <code>window</code>, which takes a title and the initial
+<code>x</code>, <code>y</code>, <code>width</code>, and <code>height</code>. Pass
+the current value to a widget and keep the value that it returns:
+
+~~~ruby
+ui.frame(events: []) do |g|
+  g.window("Brush", x: 10, y: 10, width: 260, height: 300) do
+    size = g.slider("size", size, 1..40)
+    color = g.color_edit("color", color)
+    outline = g.checkbox("outline", outline)
+    g.button("reset") { size = 10 }
+    g.plot_lines("ms", frame_times)
+  end
+end
+~~~
+
+| Widget | Returns |
+| --- | --- |
+| <code>button(label)</code> | <code>true</code> after a click |
+| <code>checkbox(label, value)</code> | <code>true</code> or <code>false</code> |
+| <code>radio(label, selected, value)</code> | the selected value; draw one for each value |
+| <code>slider(label, value, range)</code> | a number, or an Integer if <code>value</code> is one; a click with Control or Command opens a text field |
+| <code>drag(label, value, speed: 1.0, range: nil)</code> | a number |
+| <code>input_number(label, value, range:, step: nil)</code> | a number |
+| <code>input_text(label, value)</code> | a String |
+| <code>color_edit(label, value)</code> | an array of 3 or 4 channels from 0 to 255 |
+| <code>combo</code>, <code>list_box</code>, <code>tabs</code> <code>(label, value, options)</code> | the selected option |
+| <code>collapsing_header(label)</code> | <code>true</code> while open; the block draws its widgets |
+| <code>label(text)</code>, <code>progress_bar(value)</code>, <code>plot_lines(label, values)</code> | no value to keep; <code>progress_bar</code> takes 0 to 1 |
+
+Every widget with a value also accepts a block, and calls it with the new value
+when it changes. The block of a button runs after a click.
+<code>same_line</code>, <code>spacing</code>, <code>separator</code>,
+<code>indent</code>, and <code>unindent</code> arrange the widgets, and
+<code>tooltip(text)</code> explains the widget before it. A label is also the ID
+of its widget. Add a suffix that starts with <code>##</code>, which is not shown,
+to use the same label twice.
+
 ### Combo boxes
 
 <code>combo</code> shows the selected value and opens a list of the options
