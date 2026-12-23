@@ -831,6 +831,34 @@ RSpec.describe Twiddle do
     expect { ui.frame { |g| g.tooltip("details", delay: -1) } }.to raise_error(ArgumentError)
   end
 
+  it "shows only the tooltip of the widget under the mouse" do
+    draw = lambda do |x, y|
+      ui = Twiddle::Context.new
+      tips = nil
+      2.times do
+        ui.frame(events: [{ type: :mouse_move, x: x, y: y }]) do |g|
+          tips = []
+          g.button("a")
+          tips << g.tooltip("a", delay: 0)
+          g.button("b")
+          g.button("c")
+          tips << g.tooltip("c", delay: 0)
+          g.color_edit("d", [1, 2, 3])
+          tips << g.tooltip("d", delay: 0)
+          g.tabs("e", "one", %w[one two])
+          tips << g.tooltip("e", delay: 0)
+        end
+      end
+      tips
+    end
+
+    expect(draw.call(10, 10)).to eq([true, false, false, false])
+    expect(draw.call(10, 32)).to eq([false, false, false, false])
+    expect(draw.call(10, 54)).to eq([false, true, false, false])
+    expect(draw.call(10, 72)).to eq([false, false, true, false])
+    expect(draw.call(10, 150)).to eq([false, false, false, true])
+  end
+
   it "scrolls window content and clips it to the body" do
     ui = Twiddle::Context.new
     draw = lambda do |events = []|

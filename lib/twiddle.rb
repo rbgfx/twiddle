@@ -179,6 +179,7 @@ module Twiddle
       @time = 0.0
       @hover_id = nil
       @hover_since = nil
+      @widget_hovered = false
       @used_ids = {}
       @popup = @popup_rect = @view_height = nil
       @window_order = []
@@ -210,6 +211,7 @@ module Twiddle
       @cursor = [0, 0]
       @line_x = 0
       @hot = nil
+      @widget_hovered = false
       @wants_keyboard = false
       @loose_widgets.clear
       @last_y = nil
@@ -453,6 +455,7 @@ module Twiddle
     def tabs(label, value, options)
       original = value
       value = options.first unless options.include?(value)
+      hovered = false
       left, top = @cursor
       right = @window ? @window[:x] + @window[:width] - 8 : Float::INFINITY
       cells = options.map do |option|
@@ -460,9 +463,11 @@ module Twiddle
         @cursor = [left, @cursor[1] + 24] if @cursor[0] > left && @cursor[0] + width > right
         x, y = @cursor
         value = option if draw_button("#{option}###{label}-tab", width, 22, 8)
+        hovered ||= @widget_hovered
         @cursor = [x + width + 2, y]
         [option, x, y, width]
       end
+      @widget_hovered = hovered
       cells.each { |option, x, y, width| @draw_list.fill_rect(x, y + 20, width, 2, color(:accent)) if option == value }
       bottom = @cursor[1] + 28
       @cursor = [left, top]
@@ -547,10 +552,13 @@ module Twiddle
       expected = alpha ? 4 : 3
       raise ArgumentError, "color must have #{expected} channels" unless value.length == expected
       channels = value.dup
+      hovered = false
       names = alpha ? %w[R G B A] : %w[R G B]
       names.each_with_index do |name, index|
         channels[index] = slider("#{visible_label(label)} #{name}###{label}-#{name}", channels[index], 0..255, width: width)
+        hovered ||= @widget_hovered
       end
+      @widget_hovered = hovered
       channels
     end
 
@@ -606,7 +614,7 @@ module Twiddle
     def tooltip(value, delay: 0.5)
       delay = Float(delay)
       raise ArgumentError, "tooltip delay must not be negative" if delay.negative?
-      return false unless @hot && @hover_id == @hot && @time - @hover_since >= delay
+      return false unless @widget_hovered && @hover_id == @hot && @time - @hover_since >= delay
 
       x = @input.x + 8
       y = @input.y + 8
@@ -885,10 +893,13 @@ module Twiddle
         @hover_id = id
         @hover_since = @time
       end
+      @widget_hovered = true
       @hot = id
     end
 
+    # Every widget claims its ID before it checks for the mouse.
     def claim_id(id)
+      @widget_hovered = false
       return unless @debug
       raise Error, "duplicate widget id: #{id}" if @used_ids.key?(id)
 
