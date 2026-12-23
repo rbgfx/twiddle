@@ -22,7 +22,9 @@
 - Return to the left margin on the line after `same_line`.
 - Scale plots whose range is smaller than 1, and skip non-finite plot values.
 - Stop `input_number` from swallowing an `ArgumentError` that its block raises.
-- Report `wants_mouse?` anywhere over a window.
+- Report `wants_mouse?` anywhere over a window. A drag belongs to the side where it started until the button is released, and a click on a list item outside its window no longer reaches the program.
+- Add `wants_mouse_at?` to ask about a position before `frame` handles it.
+- Add `wants_mouse?` and `wants_keyboard?` to the RBGL attachment.
 - Draw tooltips above all windows and size them with the font.
 - Render text inside windows about three times faster by compositing only the area of each text.
 

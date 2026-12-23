@@ -120,8 +120,17 @@ A click focuses a field and puts the cursor at the end of the text. A click on
 the focused field moves the cursor. Left, Right, Home, End, Backspace, and
 Delete edit the text. Tab and Shift-Tab move between the fields of the current
 frame. Enter and Escape leave the field. <code>wants_keyboard?</code> is true
-while a field has focus, and <code>wants_mouse?</code> is true while the pointer
-is over a window or a widget.
+while a field has focus.
+
+### Sharing the mouse and the keyboard
+
+Check <code>wants_mouse?</code> and <code>wants_keyboard?</code> after
+<code>frame</code>, and ignore the input in the rest of the program while they
+are true. <code>wants_mouse?</code> is true while the pointer is over a window,
+a widget, or an open list. A drag belongs to the side where it started until the
+button is released, so a camera keeps turning when the pointer crosses a window.
+<code>wants_mouse_at?(x, y)</code> answers for another position, for programs
+that handle a press before they call <code>frame</code>.
 
 ## RBGL integration
 
@@ -153,6 +162,28 @@ window.close
 presents the image with <code>set_pixels</code>. Use this loop instead of
 <code>Window#run</code>, which reads the events and presents the framebuffer
 itself. Call <code>render_to</code> without an image to show only the widgets.
+Resizing the window needs no extra code. Pass <code>scale: 2.0</code> to
+<code>attach</code> for larger widgets; mouse positions follow the scale.
+
+Add this after <code>gui.frame</code> to turn a camera by dragging the scene but
+not the widgets. It needs an RBGL version newer than 1.0.2:
+
+~~~ruby
+position = window.mouse_position
+if last && window.mouse_down?(:left) && !gui.wants_mouse?
+  yaw += (position[0] - last[0]) * 0.01
+end
+last = position
+~~~
+
+Pass the events yourself to use them in both places, for example to zoom with
+the wheel:
+
+~~~ruby
+events = window.poll_events_raw
+gui.frame(events: events) { |g| g.window("Parameters") { g.label("Drag or zoom") } }
+events.each { |event| distance *= 0.9**(event[:dy] / 10.0) if event[:type] == :scroll && !gui.wants_mouse? }
+~~~
 
 ## Development
 

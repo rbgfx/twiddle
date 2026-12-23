@@ -2,6 +2,9 @@ module Twiddle
   VERSION: String
   # See the writing guide of rbs: https://github.com/ruby/rbs#guides
   class Context
+    def wants_mouse?: () -> bool
+    def wants_mouse_at?: (Numeric x, Numeric y) -> bool
+    def wants_keyboard?: () -> bool
     def tabs: [T] (String label, T? value, Array[T] options) ?{ (T value) -> untyped } -> T?
     def list_box: [T] (String label, T? value, Array[T] options, ?rows: Integer, ?width: Numeric) ?{ (T value) -> untyped } -> T?
   end

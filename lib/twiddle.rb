@@ -43,9 +43,11 @@ module Twiddle
         when :mouse_move then @x, @y = logical_point(event, scale)
         when :mouse_press
           @x, @y = logical_point(event, scale)
+          @buttons_down[event[:button]] = true
           @mouse_down = @mouse_pressed = true if CLICK_BUTTONS.include?(event[:button])
         when :mouse_release
           @x, @y = logical_point(event, scale)
+          @buttons_down.delete(event[:button])
           @mouse_down, @mouse_released = false, true if CLICK_BUTTONS.include?(event[:button])
         when :scroll then @scroll_x += event[:dx].to_f; @scroll_y += event[:dy].to_f
         when :key_press
@@ -55,10 +57,12 @@ module Twiddle
           @chars << text
           modifiers = Array(event[:modifiers]).map(&:to_sym)
           @keystrokes << [key, (modifiers & SHORTCUT_MODIFIERS).empty? ? printable(text) : "", modifiers]
-        when :blur then @mouse_down = false; @mouse_released = true
+        when :blur then @mouse_down = false; @mouse_released = true; @buttons_down.clear
         end
       end
     end
+
+    def button_down? = @buttons_down.any?
 
     private
 
@@ -74,6 +78,7 @@ module Twiddle
       @keys_pressed = []
       @keystrokes = []
       @modifiers = []
+      @buttons_down = {}
     end
 
     # macOS reports arrow and function keys as characters from U+F700 to U+F8FF.
@@ -160,7 +165,9 @@ module Twiddle
       @windows = {}
       @cursor = [0, 0]
       @hot = @active = nil
-      @wants_mouse = @wants_keyboard = false
+      @wants_keyboard = false
+      @mouse_owner = nil
+      @loose_widgets = []
       @text_states = {}
       @drag_states = {}
       @headers = {}
@@ -191,6 +198,7 @@ module Twiddle
       delta_time = Float(delta_time)
       raise ArgumentError, "delta_time must be finite and non-negative" unless delta_time.finite? && !delta_time.negative?
       @time += delta_time
+      @mouse_owner = nil unless @input.button_down?
       @input.update(events, scale: @scale)
       @active = nil if events.any? { |event| event[:type].to_sym == :blur }
       @previous_focus = @focus
@@ -202,7 +210,8 @@ module Twiddle
       @cursor = [0, 0]
       @line_x = 0
       @hot = nil
-      @wants_mouse = @wants_keyboard = false
+      @wants_keyboard = false
+      @loose_widgets.clear
       @last_y = nil
       @used_ids.clear
       @window_ranges.clear
@@ -211,6 +220,7 @@ module Twiddle
       yield self
       @popup = nil unless @popup&.fetch(:seen)
       reorder_windows
+      @mouse_owner ||= @popup_rect || mouse_over_ui? ? :ui : :program if events.any? { |event| event[:type].to_sym == :mouse_press }
       @draw_list.commands.concat(@overlay.commands)
       move_focus if @focus_step
       @active = nil if @input.mouse_released
@@ -233,7 +243,6 @@ module Twiddle
       top_at_point = @window_order.reverse.find do |candidate|
         point_in_rect?(@input.x, @input.y, [candidate[:x], candidate[:y], candidate[:width], visible_height(candidate)])
       end
-      @wants_mouse = true if top_at_point
       if @input.mouse_pressed && !covered && top_at_point.equal?(state)
         @window_order.delete(state)
         @window_order << state
@@ -697,7 +706,11 @@ module Twiddle
       image
     end
 
-    def wants_mouse? = @wants_mouse || !@popup.nil? || !@active.nil? || !@hot.nil?
+    # A drag belongs to the side where it started until every button is released.
+    def wants_mouse? = @mouse_owner ? @mouse_owner == :ui : mouse_over_ui?
+
+    # Reports whether a press at this position of the image would belong to the widgets of the last frame.
+    def wants_mouse_at?(x, y) = over_ui?(x / @scale, y / @scale)
     def wants_keyboard? = @wants_keyboard
 
     private
@@ -814,7 +827,17 @@ module Twiddle
       !@popup_rect.nil? && point_in_rect?(@input.x, @input.y, @popup_rect)
     end
 
+    def mouse_over_ui? = !@active.nil? || over_ui?(@input.x, @input.y)
+
+    def over_ui?(x, y)
+      return true if @popup
+
+      @window_order.any? { |state| point_in_rect?(x, y, [state[:x], state[:y], state[:width], visible_height(state)]) } ||
+        @loose_widgets.any? { |rectangle| point_in_rect?(x, y, rectangle) }
+    end
+
     def hit?(x, y, width, height)
+      @loose_widgets << [x, y, width, height] unless @window
       !over_popup? && @window_interaction_allowed && @input.x >= x && @input.x < x + width && @input.y >= y && @input.y < y + height && point_in_rect?(@input.x, @input.y, @interaction_clip)
     end
 

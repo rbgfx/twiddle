@@ -16,6 +16,10 @@ module Twiddle
         @ui.frame(events: events) { |context| yield context }
       end
 
+      # Tell whether the program should ignore the mouse or the keyboard in this frame.
+      def wants_mouse? = @ui.wants_mouse?
+      def wants_keyboard? = @ui.wants_keyboard?
+
       def render_to(image = nil)
         image ||= Tessel::Image.new(@window.width, @window.height)
         @ui.render(image)

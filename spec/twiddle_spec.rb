@@ -672,6 +672,49 @@ RSpec.describe Twiddle do
     expect(ui.wants_mouse?).to be(false)
   end
 
+  describe "mouse ownership" do
+    let(:ui) { Twiddle::Context.new }
+    let(:state) { { shade: 1 } }
+
+    def owners(*steps)
+      steps.map do |type, x, y, button = 0|
+        events = type ? [{ type: type, x: x, y: y, button: button }] : []
+        ui.frame(events: events) do |g|
+          g.window("panel", width: 100, height: 60) { state[:shade] = g.combo("c", state[:shade], [*1..6], width: 80) }
+        end
+        ui.wants_mouse?
+      end
+    end
+
+    it "leaves a drag that starts outside to the program while it crosses a window" do
+      expect(owners([:mouse_press, 200, 200, 2], [:mouse_move, 50, 60], [:mouse_release, 50, 60, 2], [nil])).to eq([false, false, false, true])
+    end
+
+    it "keeps a drag that starts on a window until the button is released" do
+      expect(owners([:mouse_press, 50, 65], [:mouse_move, 200, 200], [:mouse_release, 200, 200], [nil])).to eq([true, true, true, false])
+    end
+
+    it "keeps the click on a list item outside the window" do
+      clicks = [[:mouse_press, 30, 50], [:mouse_release, 30, 50], [:mouse_press, 30, 130], [:mouse_release, 30, 130], [nil]]
+      expect(owners(*clicks)).to eq([true, true, true, true, false])
+      expect(state[:shade]).to eq(4)
+    end
+
+    it "forgets a drag when the window loses focus" do
+      expect(owners([:mouse_press, 200, 200], [:blur], [:mouse_move, 50, 60])).to eq([false, false, true])
+    end
+
+    it "answers for a position that the pointer has not reached" do
+      scaled = Twiddle::Context.new(scale: 2)
+      scaled.frame do |g|
+        g.window("panel", width: 100, height: 60) { nil }
+        g.button("go", width: 40)
+      end
+
+      expect([[30, 30], [215, 130], [230, 30], [10, 10], [90, 10]].map { |point| scaled.wants_mouse_at?(*point) }).to eq([true, true, false, true, false])
+    end
+  end
+
   it "draws tooltips above windows without clipping them" do
     ui = Twiddle::Context.new(theme: { tooltip: [1, 2, 3] })
     2.times do
@@ -746,6 +789,7 @@ RSpec.describe Twiddle do
     gui.frame(events: []) { |g| g.window("x") { g.label("ready") } }
     image = gui.render_to
 
+    expect([gui.wants_mouse?, gui.wants_keyboard?]).to eq([false, false])
     expect(image.width).to eq(32)
     expect(window.pixels.bytesize).to eq(32 * 24 * 4)
   end
