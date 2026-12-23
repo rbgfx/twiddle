@@ -24,6 +24,18 @@ RSpec.describe Twiddle do
     expect(clicked).to eq([false, true])
   end
 
+  it "does not click with the middle button or with X11 wheel steps" do
+    clicked = [nil, 0, 1, 2, 3, 4, 5].select do |button|
+      ui = Twiddle::Context.new
+      ui.frame(events: [{ type: :mouse_press, x: 20, y: 10, button: button }]) { |g| g.button("go") }
+      result = nil
+      ui.frame(events: [{ type: :mouse_release, x: 20, y: 10, button: button }]) { |g| result = g.button("go") }
+      result
+    end
+
+    expect(clicked).to eq([nil, 0, 1])
+  end
+
   it "uses deterministic IDs and keeps invisible suffixes" do
     stack = Twiddle::IdStack.new
 

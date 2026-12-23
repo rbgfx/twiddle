@@ -18,7 +18,10 @@ module Twiddle
   class Input
     SHORTCUT_MODIFIERS = %i[control command meta super].freeze
     DIGIT_NAMES = %w[zero one two three four five six seven eight nine].freeze
-    private_constant :SHORTCUT_MODIFIERS, :DIGIT_NAMES
+    # The left button is 0 on Cocoa and terminals but 1 on X11, Wayland, and the web, so the right button of Cocoa,
+    # which is also 1, still clicks. X11 reports wheel steps as buttons 4 to 7.
+    CLICK_BUTTONS = [nil, 0, 1].freeze
+    private_constant :SHORTCUT_MODIFIERS, :DIGIT_NAMES, :CLICK_BUTTONS
 
     # keystrokes holds [key, text, modifiers] in the order the keys were pressed.
     attr_reader :x, :y, :scroll_x, :scroll_y, :chars, :modifiers, :keys_pressed, :keystrokes
@@ -38,8 +41,12 @@ module Twiddle
         @modifiers = event[:modifiers] if event.key?(:modifiers)
         case event[:type].to_sym
         when :mouse_move then @x, @y = logical_point(event, scale)
-        when :mouse_press then @x, @y = logical_point(event, scale); @mouse_down, @mouse_pressed = true, true
-        when :mouse_release then @x, @y = logical_point(event, scale); @mouse_down, @mouse_released = false, true
+        when :mouse_press
+          @x, @y = logical_point(event, scale)
+          @mouse_down = @mouse_pressed = true if CLICK_BUTTONS.include?(event[:button])
+        when :mouse_release
+          @x, @y = logical_point(event, scale)
+          @mouse_down, @mouse_released = false, true if CLICK_BUTTONS.include?(event[:button])
         when :scroll then @scroll_x += event[:dx].to_f; @scroll_y += event[:dy].to_f
         when :key_press
           key = event[:key]&.to_s&.to_sym

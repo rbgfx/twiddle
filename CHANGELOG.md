@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Add `combo` to select one of several options from a list.
+- Stop the mouse wheel on X11 and the middle button from clicking the widget under the pointer.
 - Widen buttons, checkboxes, radios, and headers to fit long labels, and place `same_line` after widgets wider than 100 pixels instead of over them.
 - Draw translucent window backgrounds faster, which makes a typical frame render about four times faster.
 - Move between text fields with Tab and Shift-Tab, leave a field with Enter or Escape, and place the cursor by clicking a focused field.
