@@ -774,19 +774,23 @@ module Twiddle
       image.fill_rect(*rectangle, color, blend: color.is_a?(String) ? :copy : :alpha)
     end
 
-    # A window usually covers few distinct colors, so blend each of them once instead of every pixel.
+    # A window usually covers few distinct rows and colors, so blend each of them once instead of every pixel.
     def blend_repeated_colors(image, rectangle, color)
       x, y, width, height = clipped(rectangle, [0, 0, image.width, image.height])
       return true unless x
 
-      pixels = image.crop(x, y, width, height).bytes.unpack("N*")
+      region = image.crop(x, y, width, height).bytes
+      rows = Array.new(height) { |row| region.byteslice(row * width * 4, width * 4) }
+      distinct_rows = rows.uniq
+      pixels = distinct_rows.join.unpack("N*")
       colors = pixels.uniq
-      return if colors.length * 4 > pixels.length
+      return if colors.length * 4 > width * height
 
       blended = Tessel::Image.from_rgba(colors.length, 1, colors.pack("N*")).fill_rect(0, 0, colors.length, 1, color, blend: :alpha)
       results = colors.zip(blended.bytes.unpack("N*")).to_h
-      bytes = pixels.map { |pixel| results[pixel] }.pack("N*")
-      image.blit(Tessel::Image.from_rgba(width, height, bytes), x, y, blend: :copy)
+      blended_bytes = pixels.map(&results).pack("N*")
+      blended_rows = distinct_rows.each_with_index.to_h { |row, index| [row, blended_bytes.byteslice(index * width * 4, width * 4)] }
+      image.blit(Tessel::Image.from_rgba(width, height, blended_rows.values_at(*rows).join), x, y, blend: :copy)
     end
 
     def draw_text(image, value, x, y, color, clip)

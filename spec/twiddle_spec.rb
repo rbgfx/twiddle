@@ -715,6 +715,20 @@ RSpec.describe Twiddle do
     end
   end
 
+  it "blends a translucent window with every row of the scene" do
+    [->(x, y) { [x / 30 * 40, y / 7 * 9, 90, 255] }, ->(x, y) { [x * 2, y * 2, x ^ y, 255 - x] }].each do |scene|
+      image = Tessel::Image.new(120, 100)
+      100.times { |y| 120.times { |x| image[x, y] = scene.call(x, y) } }
+      expected = image.dup.fill_rect(20, 32, 90, 58, [32, 36, 48, 240], blend: :alpha)
+      ui = Twiddle::Context.new
+      ui.frame { |g| g.window("", x: 20, y: 10, width: 90, height: 80) { nil } }
+      ui.render(image)
+
+      area = ->(source) { source.crop(20, 32, 90, 68).bytes }
+      expect(area[image] == area[expected]).to be(true)
+    end
+  end
+
   it "draws tooltips above windows without clipping them" do
     ui = Twiddle::Context.new(theme: { tooltip: [1, 2, 3] })
     2.times do

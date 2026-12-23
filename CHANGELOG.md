@@ -9,7 +9,7 @@
 - Show the label of `plot_lines` to the right of the plot. It was ignored.
 - Stop the mouse wheel on X11 and the middle button from clicking the widget under the pointer.
 - Widen buttons, checkboxes, radios, and headers to fit long labels, and place `same_line` after widgets wider than 100 pixels instead of over them.
-- Draw translucent window backgrounds faster, which makes a typical frame render about four times faster.
+- Draw translucent window backgrounds faster, which makes a typical frame render several times faster.
 - Move between text fields with Tab and Shift-Tab, leave a field with Enter or Escape, and place the cursor by clicking a focused field.
 - Keep long text inside its field and scroll it to the cursor, whose position now follows the font.
 - Apply characters and editing keys in the order they were typed, and ignore control characters, macOS function-key characters, and shortcuts.
