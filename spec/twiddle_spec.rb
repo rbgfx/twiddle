@@ -179,6 +179,91 @@ RSpec.describe Twiddle do
     expect(open).to be(false)
   end
 
+  it "draws every window, not only the first" do
+    ui = Twiddle::Context.new
+    ui.frame do |g|
+      g.window("left", x: 0, width: 40, height: 60) { g.label("a") }
+      g.window("right", x: 50, width: 40, height: 60) { g.progress_bar(1.0, width: 20) }
+    end
+    image = Tessel::Image.new(100, 80)
+    ui.render(image)
+
+    expect(image[52, 12]).to eq([54, 60, 78, 255])
+    expect(image[60, 42]).to eq([90, 180, 120, 255])
+  end
+
+  it "stops a hidden window from blocking the windows below it" do
+    ui = Twiddle::Context.new
+    clicked = nil
+    draw = lambda do |events, dialog|
+      ui.frame(events: events) do |g|
+        g.window("panel") { clicked = g.button("go") }
+        g.window("dialog") { g.label("wait") } if dialog
+      end
+    end
+
+    draw.call([], true)
+    draw.call([], false)
+    draw.call([{ type: :mouse_press, x: 20, y: 45 }, { type: :mouse_release, x: 20, y: 45 }], false)
+    expect(clicked).to be(true)
+  end
+
+  it "shrinks a collapsed window to its title bar" do
+    ui = Twiddle::Context.new
+    clicked = nil
+    draw = lambda do |events|
+      ui.frame(events: events) do |g|
+        g.window("back") { clicked = g.button("go") }
+        g.window("front") { g.label("body") }
+      end
+    end
+
+    draw.call([])
+    draw.call([{ type: :mouse_press, x: 240, y: 15 }, { type: :mouse_release, x: 240, y: 15 }])
+    draw.call([{ type: :mouse_press, x: 20, y: 45 }, { type: :mouse_release, x: 20, y: 45 }])
+    expect(clicked).to be(true)
+  end
+
+  it "scrolls only the front window under the pointer" do
+    ui = Twiddle::Context.new
+    draw = lambda do |events|
+      ui.frame(events: events) do |g|
+        %w[back front].each { |title| g.window(title, height: 60) { 5.times { |index| g.button("#{title} #{index}") } } }
+      end
+    end
+
+    draw.call([{ type: :mouse_move, x: 30, y: 50 }])
+    draw.call([{ type: :scroll, dy: -1 }])
+    top = ->(text) { ui.draw_list.commands.find { |command| command.first == :text && command[1] == text }[3] }
+    expect(top.call("back 0") - top.call("front 0")).to eq(20)
+  end
+
+  it "claims the mouse anywhere over a window" do
+    ui = Twiddle::Context.new
+    ui.frame(events: [{ type: :mouse_move, x: 200, y: 180 }]) { |g| g.window("panel") { g.label("ready") } }
+    expect(ui.wants_mouse?).to be(true)
+    ui.frame(events: [{ type: :mouse_move, x: 400, y: 180 }]) { |g| g.window("panel") { g.label("ready") } }
+    expect(ui.wants_mouse?).to be(false)
+  end
+
+  it "draws tooltips above windows without clipping them" do
+    ui = Twiddle::Context.new(theme: { tooltip: [1, 2, 3] })
+    2.times do
+      ui.frame(events: [{ type: :mouse_move, x: 60, y: 45 }]) do |g|
+        g.window("panel", width: 70, height: 60) do
+          g.button("go")
+          g.tooltip("details", delay: 0)
+        end
+        g.window("other", x: 90, height: 60) { g.label("other") }
+      end
+    end
+    image = Tessel::Image.new(200, 100)
+    ui.render(image)
+
+    expect(image[72, 60]).to eq([1, 2, 3, 255])
+    expect(image[105, 60]).to eq([1, 2, 3, 255])
+  end
+
   it "brings a clicked window to the front" do
     ui = Twiddle::Context.new
     draw = lambda do |events|

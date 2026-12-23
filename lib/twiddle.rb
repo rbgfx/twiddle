@@ -131,6 +131,7 @@ module Twiddle
       @input = Input.new
       @ids = IdStack.new
       @draw_list = DrawList.new
+      @overlay = DrawList.new
       @windows = {}
       @cursor = [0, 0]
       @hot = @active = nil
@@ -166,6 +167,7 @@ module Twiddle
       @active = nil if events.any? { |event| event[:type].to_sym == :blur }
       @focus = nil if @input.mouse_pressed
       @draw_list.clear
+      @overlay.clear
       @cursor = [0, 0]
       @hot = nil
       @wants_mouse = @wants_keyboard = false
@@ -174,6 +176,7 @@ module Twiddle
       @window_ranges.clear
       yield self
       reorder_windows
+      @draw_list.commands.concat(@overlay.commands)
       @active = nil if @input.mouse_released
       @window_drag = nil if @input.mouse_released
       @hover_id = @hover_since = nil unless @hot == @hover_id
@@ -181,19 +184,19 @@ module Twiddle
     end
 
     def window(title, x: 10, y: 10, width: 240, height: 200)
-      state = (@windows[title] ||= { x: x, y: y, width: width, height: height, cursor: 0, scroll_y: 0, content_height: 0 })
+      state = (@windows[title] ||= { title: title, x: x, y: y, width: width, height: height, cursor: 0, scroll_y: 0, content_height: 0 })
       @window_order << state unless @window_order.include?(state)
       command_start = @draw_list.commands.length
       title_hit = point_in_rect?(@input.x, @input.y, [state[:x], state[:y], state[:width], 22])
       collapse_hit = point_in_rect?(@input.x, @input.y, [state[:x] + state[:width] - 18, state[:y], 18, 22])
-      @wants_mouse = true if title_hit
       if @window_drag == state && (@input.mouse_down || @input.mouse_released)
         state[:x] = @input.x - state[:drag_offset_x]
         state[:y] = @input.y - state[:drag_offset_y]
       end
       top_at_point = @window_order.reverse.find do |candidate|
-        point_in_rect?(@input.x, @input.y, [candidate[:x], candidate[:y], candidate[:width], candidate[:height]])
+        point_in_rect?(@input.x, @input.y, [candidate[:x], candidate[:y], candidate[:width], visible_height(candidate)])
       end
+      @wants_mouse = true if top_at_point
       if @input.mouse_pressed && top_at_point.equal?(state)
         @window_order.delete(state)
         @window_order << state
@@ -209,11 +212,11 @@ module Twiddle
       @window_interaction_allowed = top_at_point.nil? || top_at_point.equal?(state)
       body_height = state[:collapsed] ? 0 : [state[:height] - 22, 0].max
       body = [state[:x], state[:y] + 22, state[:width], body_height]
-      if @input.scroll_y != 0 && point_in_rect?(@input.x, @input.y, body)
+      if @input.scroll_y != 0 && @window_interaction_allowed && point_in_rect?(@input.x, @input.y, body)
         max_scroll = [state[:content_height] - body_height, 0].max
         state[:scroll_y] = [[state[:scroll_y] - @input.scroll_y * 20, 0].max, max_scroll].min
       end
-      @draw_list.fill_rect(state[:x], state[:y], state[:width], state[:height], color(:window))
+      @draw_list.fill_rect(state[:x], state[:y], state[:width], visible_height(state), color(:window))
       @draw_list.fill_rect(state[:x], state[:y], state[:width], 22, color(:title))
       text(title, state[:x] + 8, state[:y] + 5)
       text(state[:collapsed] ? "+" : "-", state[:x] + state[:width] - 14, state[:y] + 5)
@@ -440,9 +443,8 @@ module Twiddle
 
       x = @input.x + 8
       y = @input.y + 8
-      width = value.to_s.length * 6 + 12
-      @draw_list.fill_rect(x, y, width, 20, color(:tooltip))
-      @draw_list.text(value, x + 6, y + 4, color(:text))
+      @overlay.fill_rect(x, y, text_width(value) + 12, 20, color(:tooltip))
+      @overlay.text(value.to_s, x + 6, y + 4, color(:text))
       true
     end
 
@@ -522,8 +524,8 @@ module Twiddle
         when :text
           draw_text(image, command[1], command[2], command[3], command[4], clip)
         when :push_clip
-          clip = intersect_clip(clip, command[1, 4])
           clips << clip
+          clip = intersect_clip(clip, command[1, 4])
         when :pop_clip
           clip = clips.pop
         end
@@ -538,6 +540,10 @@ module Twiddle
 
     def text(value, x, y)
       @draw_list.text(value.to_s, x, y, color(:text))
+    end
+
+    def text_width(value)
+      @font.measure(value.to_s).first
     end
 
     def fill(image, x, y, width, height, color, clip)
@@ -578,9 +584,15 @@ module Twiddle
     end
 
     def reorder_windows
-      ranges = @window_ranges.to_h { |state, commands| [state.object_id, commands] }
-      @window_order.each { |state| @draw_list.commands.concat(ranges[state.object_id] || []) }
+      @window_order.select! { |state| @window_ranges.any? { |owner, _| owner.equal?(state) } }
+      @window_order.each do |state|
+        @window_ranges.each { |owner, commands| @draw_list.commands.concat(commands) if owner.equal?(state) }
+      end
       @window_ranges.clear
+    end
+
+    def visible_height(state)
+      state[:collapsed] ? 22 : state[:height]
     end
 
     def point_in_rect?(x, y, rectangle)
