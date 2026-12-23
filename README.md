@@ -17,7 +17,7 @@ Twiddle renders compact controls into Tessel images and accepts plain event hash
 
 ## Features
 
-- Buttons, checkboxes, radios, sliders, drags, text fields, and color editors.
+- Buttons, checkboxes, radios, combo boxes, sliders, drags, text fields, and color editors.
 - Progress bars, plots, collapsing headers, tooltips, and scrolling windows.
 - Deterministic widget IDs with duplicate detection in debug mode.
 - Logical coordinates with configurable rendering and input scale.
@@ -71,6 +71,16 @@ image.write("ui.png")
 Pass <code>delta_time:</code> to <code>frame</code> for tooltip timing and
 provide raw events with types such as <code>:mouse_press</code>,
 <code>:mouse_move</code>, <code>:scroll</code>, and <code>:key_press</code>.
+
+### Combo boxes
+
+<code>combo</code> shows the selected value and opens a list of the options
+above the other widgets. It returns the selected option, and it calls the block
+when the selection changes:
+
+~~~ruby
+shading = g.combo("shading", shading, %i[flat gouraud phong])
+~~~
 
 ### Text fields
 

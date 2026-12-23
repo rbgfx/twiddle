@@ -324,6 +324,57 @@ RSpec.describe Twiddle do
     expect(buttons.map { |command| command[1, 2] }).to eq([[0, 0], [110, 0], [270, 0], [210, 22]])
   end
 
+  describe "combo" do
+    let(:ui) { Twiddle::Context.new }
+    let(:state) { { mode: :flat, clicks: 0 } }
+
+    def step(*events)
+      ui.frame(events: events) do |g|
+        g.window("panel", x: 0, y: 0, width: 200, height: 60) do
+          state[:mode] = g.combo("mode", state[:mode], %i[flat gouraud phong]) { |mode| state[:changed] = mode }
+          state[:clicks] += 1 if g.button("below", height: 60)
+        end
+      end
+    end
+
+    def click(x, y)
+      step({ type: :mouse_press, x: x, y: y })
+      step({ type: :mouse_release, x: x, y: y })
+    end
+
+    def option_texts
+      step
+      ui.draw_list.commands.last(8).filter_map { |command| command[1].to_sym if command[0] == :text } & %i[flat gouraud phong]
+    end
+
+    it "selects an option from a list above the other widgets" do
+      expect(option_texts).to eq([])
+      click(20, 40)
+      expect(option_texts).to eq(%i[flat gouraud phong])
+      click(20, 40 + 22 * 3)
+
+      expect(state).to eq(mode: :phong, changed: :phong, clicks: 0)
+      expect(option_texts).to eq([])
+    end
+
+    it "closes without a change when the pointer clicks elsewhere" do
+      click(20, 40)
+      click(300, 200)
+
+      expect(option_texts).to eq([])
+      expect(state).to eq(mode: :flat, clicks: 0)
+    end
+
+    it "closes when its button is clicked again or its widget disappears" do
+      2.times { click(20, 40) }
+      expect(option_texts).to eq([])
+      click(20, 40)
+      ui.frame { |g| g.label("other") }
+      expect(ui.wants_mouse?).to be(false)
+      expect(option_texts).to eq([])
+    end
+  end
+
   it "returns to the left margin after same_line" do
     ui = Twiddle::Context.new
     ui.frame do |g|

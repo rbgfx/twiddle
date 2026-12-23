@@ -165,6 +165,7 @@ module Twiddle
       @hover_id = nil
       @hover_since = nil
       @used_ids = {}
+      @popup = @popup_rect = nil
       @window_order = []
       @window_ranges = []
       @window_interaction_allowed = true
@@ -197,7 +198,10 @@ module Twiddle
       @last_y = nil
       @used_ids.clear
       @window_ranges.clear
+      @popup_rect = @popup && @popup[:rect]
+      @popup[:seen] = false if @popup
       yield self
+      @popup = nil unless @popup&.fetch(:seen)
       reorder_windows
       @draw_list.commands.concat(@overlay.commands)
       move_focus if @focus_step
@@ -211,6 +215,7 @@ module Twiddle
       state = (@windows[title] ||= { title: title, x: x, y: y, width: width, height: height, cursor: 0, scroll_y: 0, content_height: 0 })
       @window_order << state unless @window_order.include?(state)
       command_start = @draw_list.commands.length
+      covered = over_popup?
       title_hit = point_in_rect?(@input.x, @input.y, [state[:x], state[:y], state[:width], 22])
       collapse_hit = point_in_rect?(@input.x, @input.y, [state[:x] + state[:width] - 18, state[:y], 18, 22])
       if @window_drag == state && (@input.mouse_down || @input.mouse_released)
@@ -221,7 +226,7 @@ module Twiddle
         point_in_rect?(@input.x, @input.y, [candidate[:x], candidate[:y], candidate[:width], visible_height(candidate)])
       end
       @wants_mouse = true if top_at_point
-      if @input.mouse_pressed && top_at_point.equal?(state)
+      if @input.mouse_pressed && !covered && top_at_point.equal?(state)
         @window_order.delete(state)
         @window_order << state
         if collapse_hit
@@ -236,7 +241,7 @@ module Twiddle
       @window_interaction_allowed = top_at_point.nil? || top_at_point.equal?(state)
       body_height = state[:collapsed] ? 0 : [state[:height] - 22, 0].max
       body = [state[:x], state[:y] + 22, state[:width], body_height]
-      if @input.scroll_y != 0 && @window_interaction_allowed && point_in_rect?(@input.x, @input.y, body)
+      if @input.scroll_y != 0 && !covered && @window_interaction_allowed && point_in_rect?(@input.x, @input.y, body)
         max_scroll = [state[:content_height] - body_height, 0].max
         state[:scroll_y] = [[state[:scroll_y] - @input.scroll_y * 20, 0].max, max_scroll].min
       end
@@ -298,7 +303,7 @@ module Twiddle
       @active = id if hovered && @input.mouse_pressed
       clicked = @active == id && @input.mouse_released && hovered
       @draw_list.fill_rect(x, y, width, height, hovered ? color(:button_hover) : color(:button))
-      text(visible_label(label), x + inset, y + 5)
+      text(block_given? ? yield : visible_label(label), x + inset, y + 5)
       advance(height, width)
       clicked
     end
@@ -344,6 +349,37 @@ module Twiddle
       yield(selected) if changed && block_given?
       selected
     end
+
+    # ponytail: the list neither scrolls nor flips upward, so it suits a few dozen options at most.
+    def combo(label, value, options, width: 160)
+      id = @ids.id("#{label}##combo")
+      x, y = @cursor
+      original = value
+      toggled = draw_button("#{label}##combo", width, 22, 6) { "#{visible_label(label)}: #{value}" }
+      4.times { |step| @draw_list.fill_rect(x + width - 14 + step, y + 9 + step, 7 - step * 2, 1, color(:text)) }
+      if @popup && @popup[:id] == id
+        @popup[:seen] = true
+        index = @popup_rect && point_in_rect?(@input.x, @input.y, @popup_rect) ? ((@input.y - @popup_rect[1]) / 22).floor : nil
+        value = options[index] if index && @input.mouse_pressed
+        draw_options(options, value, index, x, y + 22, width)
+        @popup[:rect] = [x, y + 22, width, options.length * 22]
+        @popup = nil if toggled || @input.mouse_pressed && @active != id
+      elsif toggled
+        @popup = { id: id, rect: [x, y + 22, width, options.length * 22], seen: true }
+      end
+      yield(value) if block_given? && value != original
+      value
+    end
+
+    def draw_options(options, selected, hovered, x, y, width)
+      @overlay.fill_rect(x, y, width, options.length * 22, color(:input))
+      options.each_with_index do |option, index|
+        @overlay.fill_rect(x, y + index * 22, width, 22, color(:button_hover)) if index == hovered
+        @overlay.fill_rect(x, y + index * 22, 3, 22, color(:accent)) if option == selected
+        @overlay.text(option.to_s, x + 8, y + index * 22 + 5, color(:text))
+      end
+    end
+    private :draw_options
 
     def slider(label, value, range, width: 160)
       minimum, maximum = range.begin.to_f, range.end.to_f
@@ -579,7 +615,7 @@ module Twiddle
       image
     end
 
-    def wants_mouse? = @wants_mouse || !@active.nil? || !@hot.nil?
+    def wants_mouse? = @wants_mouse || !@popup.nil? || !@active.nil? || !@hot.nil?
     def wants_keyboard? = @wants_keyboard
 
     private
@@ -685,8 +721,12 @@ module Twiddle
       @cursor = [@line_x, @cursor[1] + amount]
     end
 
+    def over_popup?
+      !@popup_rect.nil? && point_in_rect?(@input.x, @input.y, @popup_rect)
+    end
+
     def hit?(x, y, width, height)
-      @window_interaction_allowed && @input.x >= x && @input.x < x + width && @input.y >= y && @input.y < y + height && point_in_rect?(@input.x, @input.y, @interaction_clip)
+      !over_popup? && @window_interaction_allowed && @input.x >= x && @input.x < x + width && @input.y >= y && @input.y < y + height && point_in_rect?(@input.x, @input.y, @interaction_clip)
     end
 
     def reorder_windows
