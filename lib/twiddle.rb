@@ -16,7 +16,12 @@ module Twiddle
   }.transform_values(&:freeze).freeze
 
   class Input
-    attr_reader :x, :y, :scroll_x, :scroll_y, :chars, :modifiers, :keys_pressed
+    SHORTCUT_MODIFIERS = %i[control command meta super].freeze
+    DIGIT_NAMES = %w[zero one two three four five six seven eight nine].freeze
+    private_constant :SHORTCUT_MODIFIERS, :DIGIT_NAMES
+
+    # keystrokes holds [key, text, modifiers] in the order the keys were pressed.
+    attr_reader :x, :y, :scroll_x, :scroll_y, :chars, :modifiers, :keys_pressed, :keystrokes
     attr_accessor :mouse_down, :mouse_pressed, :mouse_released
 
     def initialize
@@ -28,6 +33,7 @@ module Twiddle
       @scroll_x = @scroll_y = 0
       @chars = +""
       @keys_pressed = []
+      @keystrokes = []
       events.each do |event|
         @modifiers = event[:modifiers] if event.key?(:modifiers)
         case event[:type].to_sym
@@ -38,8 +44,10 @@ module Twiddle
         when :key_press
           key = event[:key]&.to_s&.to_sym
           @keys_pressed << key if key
-          @chars << event[:char].to_s if event[:char]
-          @chars << ascii_for(key) if !event[:char] && ascii_for(key)
+          text = event[:char]&.to_s || ascii_for(key) || ""
+          @chars << text
+          modifiers = Array(event[:modifiers]).map(&:to_sym)
+          @keystrokes << [key, (modifiers & SHORTCUT_MODIFIERS).empty? ? printable(text) : "", modifiers]
         when :blur then @mouse_down = false; @mouse_released = true
         end
       end
@@ -57,7 +65,16 @@ module Twiddle
       @scroll_x = @scroll_y = 0
       @chars = +""
       @keys_pressed = []
+      @keystrokes = []
       @modifiers = []
+    end
+
+    # macOS reports arrow and function keys as characters from U+F700 to U+F8FF.
+    def printable(text)
+      text.each_char.reject do |character|
+        code = character.ord
+        code < 32 || code.between?(127, 159) || code.between?(0xF700, 0xF8FF)
+      end.join
     end
 
     def ascii_for(key)
@@ -67,6 +84,7 @@ module Twiddle
       character = case name
                   when "space" then " "
                   when /\A[a-z0-9]\z/ then name
+                  when *DIGIT_NAMES then DIGIT_NAMES.index(name).to_s
                   end
       return unless character
 
@@ -139,7 +157,8 @@ module Twiddle
       @text_states = {}
       @drag_states = {}
       @headers = {}
-      @focus = nil
+      @focus = @previous_focus = @focus_step = nil
+      @text_fields = []
       @window_drag = nil
       @last_y = nil
       @time = 0.0
@@ -165,7 +184,10 @@ module Twiddle
       @time += delta_time
       @input.update(events, scale: @scale)
       @active = nil if events.any? { |event| event[:type].to_sym == :blur }
+      @previous_focus = @focus
       @focus = nil if @input.mouse_pressed
+      @text_fields.clear
+      @focus_step = nil
       @draw_list.clear
       @overlay.clear
       @cursor = [0, 0]
@@ -178,6 +200,7 @@ module Twiddle
       yield self
       reorder_windows
       @draw_list.commands.concat(@overlay.commands)
+      move_focus if @focus_step
       @active = nil if @input.mouse_released
       @window_drag = nil if @input.mouse_released
       @hover_id = @hover_since = nil unless @hot == @hover_id
@@ -407,42 +430,34 @@ module Twiddle
       id = @ids.id(label)
       claim_id(id)
       x, y = @cursor
-      state = (@text_states[id] ||= { value: value.to_s.dup, cursor: value.to_s.length })
-      state[:value] = value.to_s.dup unless @focus == id || state[:value] == value.to_s
-      state[:cursor] = [[state[:cursor], state[:value].length].min, 0].max
+      original = value.to_s
+      state = (@text_states[id] ||= { value: original, cursor: original.length, scroll: 0 })
+      state[:value] = original unless @focus == id
+      state[:cursor] = [state[:cursor], state[:value].length].min
+      @text_fields << id
       hovered = hit?(x, y, width, 22)
       mark_hover(id) if hovered
       if hovered && @input.mouse_pressed
         @focus = id
-        state[:cursor] = state[:value].length
+        state[:cursor] = @previous_focus == id ? cursor_at(state, @input.x - x - 4) : state[:value].length
       end
       if @focus == id
         @wants_keyboard = true
-        @input.keys_pressed.each do |key|
-          case key
-          when :left then state[:cursor] = [state[:cursor] - 1, 0].max
-          when :right then state[:cursor] = [state[:cursor] + 1, state[:value].length].min
-          when :home then state[:cursor] = 0
-          when :end then state[:cursor] = state[:value].length
-          when :backspace
-            if state[:cursor] > 0
-              state[:value].slice!(state[:cursor] - 1)
-              state[:cursor] -= 1
-            end
-          when :delete then state[:value].slice!(state[:cursor]) if state[:cursor] < state[:value].length
-          end
-        end
-        @input.chars.each_char do |character|
-          next if character.ord < 32
-          state[:value].insert(state[:cursor], character)
-          state[:cursor] += character.length
+        @input.keystrokes.each do |key, text, modifiers|
+          edit_text(state, key, text, modifiers)
+          break unless @focus == id && @focus_step.nil?
         end
       end
+      cursor_x = text_width(state[:value][0, state[:cursor]])
+      state[:scroll] = @focus == id ? [[state[:scroll], cursor_x - (width - 8)].max, cursor_x].min : 0
       @draw_list.fill_rect(x, y, width, 22, color(:input))
-      text(state[:value], x + 4, y + 5)
-      @draw_list.line(x + 4 + state[:cursor] * 6, y + 4, x + 4 + state[:cursor] * 6, y + 19, color(:text)) if @focus == id
+      @draw_list.push_clip(x, y, width, 22)
+      text(state[:value], x + 4 - state[:scroll], y + 5)
+      cursor_x += x + 4 - state[:scroll]
+      @draw_list.line(cursor_x, y + 4, cursor_x, y + 19, color(:text)) if @focus == id
+      @draw_list.pop_clip
       advance(26)
-      yield(state[:value]) if block_given? && state[:value] != value.to_s
+      yield(state[:value]) if block_given? && state[:value] != original
       state[:value]
     end
 
@@ -569,6 +584,40 @@ module Twiddle
 
     def text(value, x, y)
       @draw_list.text(value.to_s, x, y, color(:text))
+    end
+
+    def edit_text(state, key, text, modifiers)
+      value, cursor = state.values_at(:value, :cursor)
+      case key
+      when :left then cursor -= 1 if cursor.positive?
+      when :right then cursor += 1 if cursor < value.length
+      when :home then cursor = 0
+      when :end then cursor = value.length
+      when :backspace
+        if cursor.positive?
+          cursor -= 1
+          value = value[0, cursor] + value[cursor + 1..]
+        end
+      when :delete then value = value[0, cursor] + value[cursor + 1..].to_s
+      when :enter, :escape then @focus = nil
+      when :tab then @focus_step = modifiers.include?(:shift) ? -1 : 1
+      else
+        value = value[0, cursor] + text + value[cursor..]
+        cursor += text.length
+      end
+      state[:value] = value
+      state[:cursor] = cursor
+    end
+
+    def cursor_at(state, offset)
+      (0..state[:value].length).min_by { |length| (text_width(state[:value][0, length]) - state[:scroll] - offset).abs }
+    end
+
+    def move_focus
+      index = @text_fields.index(@focus) or return
+
+      @focus = @text_fields[(index + @focus_step) % @text_fields.length]
+      @text_states[@focus][:cursor] = @text_states[@focus][:value].length
     end
 
     def visible_label(label)

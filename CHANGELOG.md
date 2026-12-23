@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Move between text fields with Tab and Shift-Tab, leave a field with Enter or Escape, and place the cursor by clicking a focused field.
+- Keep long text inside its field and scroll it to the cursor, whose position now follows the font.
+- Apply characters and editing keys in the order they were typed, and ignore control characters, macOS function-key characters, and shortcuts.
+- Call the `input_text` block on every change; only the first change was reported when the returned string was passed back in.
+- Type digits from backends that report key names without characters, such as X11 and Wayland.
 - Draw windows after the first one, which were clipped to the body of the first window.
 - Stop hidden windows, collapsed window bodies, and windows behind another window from taking clicks and scrolling.
 - Draw checkbox, radio, and header marks as shapes because the default font has no glyphs for them.

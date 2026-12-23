@@ -179,6 +179,83 @@ RSpec.describe Twiddle do
     expect(open).to be(false)
   end
 
+  describe "text input" do
+    let(:ui) { Twiddle::Context.new }
+    let(:texts) { { "a" => "ab", "b" => "" } }
+
+    def type(*events, width: 180, &on_change)
+      ui.frame(events: events.map { |event| { type: :key_press, **event } }) { |g| fields(g, width, &on_change) }
+      texts["a"]
+    end
+
+    def click(x, y)
+      ui.frame(events: [{ type: :mouse_press, x: x, y: y }]) { |g| fields(g, 180) }
+      ui.frame(events: [{ type: :mouse_release, x: x, y: y }]) { |g| fields(g, 180) }
+    end
+
+    def fields(context, width, &on_change)
+      texts.each_key { |label| texts[label] = context.input_text(label, texts[label], width: width, &on_change) }
+    end
+
+    it "applies characters and editing keys in the order they were typed" do
+      click(5, 5)
+      expect(type({ key: :c, char: "c" }, { key: :backspace, char: "\x7F" }, { key: :left }, { char: "x" })).to eq("axb")
+    end
+
+    it "ignores control characters, function keys, and shortcuts" do
+      click(5, 5)
+      expect(type({ key: :left, char: "\uF702" }, { key: :f1, char: "\uF704" }, { key: :v, char: "v", modifiers: [:command] })).to eq("ab")
+      expect(type({ key: :c, char: "c" })).to eq("acb")
+    end
+
+    it "types digits from backends that only name their keys" do
+      click(5, 5)
+      expect(type({ key: :one }, { key: :zero })).to eq("ab10")
+    end
+
+    it "reports every change without modifying the string it returned" do
+      changes = []
+      click(5, 5)
+      first = type({ char: "c" }) { |value| changes << value }
+      type({ char: "d" }) { |value| changes << value }
+
+      expect(changes).to eq(%w[abc abcd])
+      expect(first).to eq("abc")
+    end
+
+    it "places the cursor where a focused field is clicked" do
+      click(5, 5)
+      click(5, 5)
+      expect(type({ char: "x" })).to eq("xab")
+    end
+
+    it "moves between fields with Tab and leaves them with Enter" do
+      click(5, 5)
+      type({ key: :tab, char: "\t" })
+      type({ char: "x" })
+      type({ key: :tab, char: "\t", modifiers: [:shift] })
+      type({ char: "y" })
+      expect(texts).to eq("a" => "aby", "b" => "x")
+
+      type({ key: :enter, char: "\r" })
+      type({ char: "z" })
+      expect(texts).to eq("a" => "aby", "b" => "x")
+      expect(ui.wants_keyboard?).to be(false)
+    end
+
+    it "keeps long text and the cursor inside the field" do
+      click(5, 5)
+      type({ char: "M" * 20 }, width: 60)
+      image = Tessel::Image.new(200, 26, fill: [0, 0, 0, 255])
+      ui.render(image)
+      background = image.bytes.unpack("N*").each_slice(200).flat_map { |row| row.drop(60) }.uniq
+      cursor = ui.draw_list.commands.find { |command| command.first == :line }
+
+      expect(background).to eq([0x000000ff])
+      expect(cursor[1]).to be_between(4, 59)
+    end
+  end
+
   it "hides ID suffixes in every widget label" do
     ui = Twiddle::Context.new
     ui.frame do |g|

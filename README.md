@@ -72,6 +72,15 @@ Pass <code>delta_time:</code> to <code>frame</code> for tooltip timing and
 provide raw events with types such as <code>:mouse_press</code>,
 <code>:mouse_move</code>, <code>:scroll</code>, and <code>:key_press</code>.
 
+### Text fields
+
+A click focuses a field and puts the cursor at the end of the text. A click on
+the focused field moves the cursor. Left, Right, Home, End, Backspace, and
+Delete edit the text. Tab and Shift-Tab move between the fields of the current
+frame. Enter and Escape leave the field. <code>wants_keyboard?</code> is true
+while a field has focus, and <code>wants_mouse?</code> is true while the pointer
+is over a window or a widget.
+
 ## RBGL integration
 
 Load the adapter and attach Twiddle to an RBGL window:
