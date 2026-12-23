@@ -632,7 +632,24 @@ module Twiddle
       rectangle = clipped([x, y, width, height], clip)
       return unless rectangle
 
+      return if color.is_a?(Array) && color.fetch(3, 255) < 255 && blend_repeated_colors(image, rectangle, color)
+
       image.fill_rect(*rectangle, color, blend: color.is_a?(String) ? :copy : :alpha)
+    end
+
+    # A window usually covers few distinct colors, so blend each of them once instead of every pixel.
+    def blend_repeated_colors(image, rectangle, color)
+      x, y, width, height = clipped(rectangle, [0, 0, image.width, image.height])
+      return true unless x
+
+      pixels = image.crop(x, y, width, height).bytes.unpack("N*")
+      colors = pixels.uniq
+      return if colors.length * 4 > pixels.length
+
+      blended = Tessel::Image.from_rgba(colors.length, 1, colors.pack("N*")).fill_rect(0, 0, colors.length, 1, color, blend: :alpha)
+      results = colors.zip(blended.bytes.unpack("N*")).to_h
+      bytes = pixels.map { |pixel| results[pixel] }.pack("N*")
+      image.blit(Tessel::Image.from_rgba(width, height, bytes), x, y, blend: :copy)
     end
 
     def draw_text(image, value, x, y, color, clip)
