@@ -86,7 +86,7 @@ RSpec.describe Twiddle do
     ui.frame do |g|
       g.plot_lines("bounded", [0, 10, 20], width: 20, height: 20, minimum: 0, maximum: 10)
     end
-    expect(ui.draw_list.commands.last[4]).to eq(0.0)
+    expect(ui.draw_list.commands.select { |command| command.first == :line }.last[4]).to eq(0.0)
     expect { ui.frame { |g| g.plot_lines("bad", [1, 0], minimum: 2, maximum: 1) } }.to raise_error(ArgumentError)
   end
 
@@ -278,6 +278,19 @@ RSpec.describe Twiddle do
 
     expect(texts.map { |command| command[1] }).to eq(%w[Ada name 3])
     expect(texts[1][2]).to be > 100
+  end
+
+  it "shows the label of a plot beside it unless it is only an ID" do
+    ui = Twiddle::Context.new
+    texts = lambda do |label, values|
+      ui.frame { |g| g.plot_lines(label, values, width: 100); g.same_line; g.label("next") }
+      ui.draw_list.commands.select { |command| command[0] == :text }.map { |command| command[1, 2] }
+    end
+
+    [[1, 2], []].each do |values|
+      expect(texts.call("fps", values)).to eq([["fps", 108], ["next", 118 + Glyphic.default.measure("fps").first]])
+      expect(texts.call("##fps", values)).to eq([["next", 110]])
+    end
   end
 
   it "hides ID suffixes in every widget label" do

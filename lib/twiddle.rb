@@ -521,9 +521,7 @@ module Twiddle
       cursor_x += x + 4 - state[:scroll]
       @draw_list.line(cursor_x, y + 4, cursor_x, y + 19, color(:text)) if @focus == id
       @draw_list.pop_clip
-      caption = visible_label(label)
-      text(caption, x + width + 8, y + 5) unless caption.empty?
-      advance(26, caption.empty? ? width : width + 8 + text_width(caption))
+      advance_past_caption(label, 26, width)
       yield(state[:value]) if block_given? && state[:value] != original
       state[:value]
     end
@@ -573,9 +571,9 @@ module Twiddle
       @line_x -= amount
     end
 
-    def plot_lines(_label, values, height: 40, width: 160, minimum: nil, maximum: nil)
+    def plot_lines(label, values, height: 40, width: 160, minimum: nil, maximum: nil)
       finite = values.select { |value| value.to_f.finite? }
-      return advance(height, width) if finite.empty?
+      return advance_past_caption(label, height, width) if finite.empty?
       x, y = @cursor
       minimum ||= finite.min
       maximum ||= finite.max
@@ -592,7 +590,7 @@ module Twiddle
         y2 = y + height - right_ratio * height
         @draw_list.line(x1, y1, x2, y2, color(:plot))
       end
-      advance(height, width)
+      advance_past_caption(label, height, width)
     end
 
     def render(image)
@@ -749,6 +747,13 @@ module Twiddle
       @last_x, @last_y = @cursor
       @last_width = width
       @cursor = [@line_x, @cursor[1] + amount]
+    end
+
+    # Shows the label to the right of a widget that has no room for it inside.
+    def advance_past_caption(label, height, width)
+      caption = visible_label(label)
+      text(caption, @cursor[0] + width + 8, @cursor[1] + 5) unless caption.empty?
+      advance(height, caption.empty? ? width : width + 8 + text_width(caption))
     end
 
     def over_popup?
