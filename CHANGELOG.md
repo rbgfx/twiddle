@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Add `combo` to select one of several options from a list.
+- Add `combo` to select one of several options from a list. The list opens upward near the bottom of the image and scrolls when it does not fit.
 - Show the label of `input_text` and `input_number` to the right of the field. Labels that start with `##` stay hidden.
 - Stop the mouse wheel on X11 and the middle button from clicking the widget under the pointer.
 - Widen buttons, checkboxes, radios, and headers to fit long labels, and place `same_line` after widgets wider than 100 pixels instead of over them.

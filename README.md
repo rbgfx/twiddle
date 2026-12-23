@@ -75,14 +75,18 @@ provide raw events with types such as <code>:mouse_press</code>,
 ### Combo boxes
 
 <code>combo</code> shows the selected value and opens a list of the options
-above the other widgets. It returns the selected option, and it calls the block
-when the selection changes:
+above the other widgets. The list opens upward near the bottom of the image, and
+the mouse wheel scrolls a list that does not fit. It returns the selected
+option, and it calls the block when the selection changes:
 
 ~~~ruby
 shading = g.combo("shading", shading, %i[flat gouraud phong])
 ~~~
 
 ### Text fields
+
+The label appears to the right of the field. Start the label with
+<code>##</code> to hide it.
 
 A click focuses a field and puts the cursor at the end of the text. A click on
 The label appears to the right of the field. Start the label with

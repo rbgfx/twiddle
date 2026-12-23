@@ -172,7 +172,7 @@ module Twiddle
       @hover_id = nil
       @hover_since = nil
       @used_ids = {}
-      @popup = @popup_rect = nil
+      @popup = @popup_rect = @view_height = nil
       @window_order = []
       @window_ranges = []
       @window_interaction_allowed = true
@@ -357,7 +357,6 @@ module Twiddle
       selected
     end
 
-    # ponytail: the list neither scrolls nor flips upward, so it suits a few dozen options at most.
     def combo(label, value, options, width: 160)
       id = @ids.id("#{label}##combo")
       x, y = @cursor
@@ -366,25 +365,46 @@ module Twiddle
       4.times { |step| @draw_list.fill_rect(x + width - 14 + step, y + 9 + step, 7 - step * 2, 1, color(:text)) }
       if @popup && @popup[:id] == id
         @popup[:seen] = true
-        index = @popup_rect && point_in_rect?(@input.x, @input.y, @popup_rect) ? ((@input.y - @popup_rect[1]) / 22).floor : nil
-        value = options[index] if index && @input.mouse_pressed
-        draw_options(options, value, index, x, y + 22, width)
-        @popup[:rect] = [x, y + 22, width, options.length * 22]
+        top, rows = option_rows(y, options.length)
+        @popup[:scroll] -= @input.scroll_y * 20 if over_popup?
+        @popup[:scroll] = @popup[:scroll].clamp(0, (options.length - rows) * 22)
+        first = (@popup[:scroll] / 22).floor
+        index = over_popup? ? first + ((@input.y - @popup_rect[1]) / 22).floor : nil
+        value = options.fetch(index, value) if index && @input.mouse_pressed
+        draw_options(options, value, index, first, rows, x, top, width)
+        @popup[:rect] = [x, top, width, rows * 22]
         @popup = nil if toggled || @input.mouse_pressed && @active != id
       elsif toggled
-        @popup = { id: id, rect: [x, y + 22, width, options.length * 22], seen: true }
+        top, rows = option_rows(y, options.length)
+        scroll = ((options.index(value) || 0) - rows + 1) * 22
+        @popup = { id: id, rect: [x, top, width, rows * 22], scroll: scroll, seen: true }
       end
       yield(value) if block_given? && value != original
       value
     end
 
-    def draw_options(options, selected, hovered, x, y, width)
-      @overlay.fill_rect(x, y, width, options.length * 22, color(:input))
-      options.each_with_index do |option, index|
-        @overlay.fill_rect(x, y + index * 22, width, 22, color(:button_hover)) if index == hovered
-        @overlay.fill_rect(x, y + index * 22, 3, 22, color(:accent)) if option == selected
-        @overlay.text(option.to_s, x + 8, y + index * 22 + 5, color(:text))
+    # The list opens upward when more options fit above the button, and shows only the rows that fit.
+    def option_rows(y, count)
+      return [y + 22, count] unless @view_height
+
+      below = ((@view_height - y) / 22).floor - 1
+      above = (y / 22).floor
+      upward = count > below && above > below
+      rows = [count, [upward ? above : below, 1].max].min
+      [upward ? y - rows * 22 : y + 22, rows]
+    end
+    private :option_rows
+
+    def draw_options(options, selected, hovered, first, rows, x, y, width)
+      @overlay.fill_rect(x, y, width, rows * 22, color(:input))
+      options[first, rows].each_with_index do |option, row|
+        @overlay.fill_rect(x, y + row * 22, width, 22, color(:button_hover)) if first + row == hovered
+        @overlay.fill_rect(x, y + row * 22, 3, 22, color(:accent)) if option == selected
+        @overlay.text(option.to_s, x + 8, y + row * 22 + 5, color(:text))
       end
+      return if rows == options.length
+
+      @overlay.fill_rect(x + width - 4, y + first * rows * 22 / options.length, 4, [rows * rows * 22 / options.length, 4].max, color(:slider))
     end
     private :draw_options
 
@@ -576,6 +596,7 @@ module Twiddle
     end
 
     def render(image)
+      @view_height = image.height / @scale
       if @scale != 1.0
         logical = Tessel::Image.new((image.width / @scale).ceil, (image.height / @scale).ceil)
         render_commands(logical)

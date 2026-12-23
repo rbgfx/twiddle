@@ -397,6 +397,44 @@ RSpec.describe Twiddle do
       expect(ui.wants_mouse?).to be(false)
       expect(option_texts).to eq([])
     end
+
+    context "when the list does not fit below its button" do
+      let(:selection) { { size: 9 } }
+
+      def choose(height, *events, options: (1..20).to_a)
+        ui.frame(events: events) do |g|
+          g.spacing(100)
+          selection[:size] = g.combo("size", selection[:size], options)
+        end
+        ui.render(Tessel::Image.new(200, height))
+        ui.draw_list.commands.select { |command| command[0] == :text }.drop(1).map { |command| [command[1].to_i, command[3] - 5] }
+      end
+
+      def open_list(height, **options)
+        choose(height, **options)
+        choose(height, { type: :mouse_press, x: 20, y: 110 }, **options)
+        choose(height, { type: :mouse_release, x: 20, y: 110 }, **options)
+        choose(height, **options)
+      end
+
+      it "opens upward and shows the selected option" do
+        expect(open_list(150)).to eq([[6, 12], [7, 34], [8, 56], [9, 78]])
+      end
+
+      it "opens downward when the options fit there" do
+        expect(open_list(300, options: [8, 9])).to eq([[8, 122], [9, 144]])
+      end
+
+      it "scrolls to the first and the last option" do
+        open_list(210)
+        choose(210, { type: :mouse_move, x: 20, y: 130 })
+        expect(choose(210, { type: :scroll, dy: 100.0 }).map(&:first)).to eq([1, 2, 3, 4])
+        expect(choose(210, { type: :scroll, dy: -100.0 }).map(&:first)).to eq([17, 18, 19, 20])
+
+        choose(210, { type: :mouse_press, x: 20, y: 145 })
+        expect(selection[:size]).to eq(18)
+      end
+    end
   end
 
   it "returns to the left margin after same_line" do
