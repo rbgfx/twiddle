@@ -151,8 +151,9 @@ module Twiddle
     private_constant :HISTORY
 
     attr_reader :value, :cursor
-    # How far the field is scrolled, and where the mouse was pressed.
-    attr_accessor :scroll, :press
+    # press is where a drag started, goal is the column that Up and Down keep, and shown is the cursor that the scroll
+    # position follows. wrap is the width of a text area, and nil in a field.
+    attr_accessor :scroll, :press, :goal, :shown, :wrap
 
     def initialize(value)
       @value = value
@@ -179,7 +180,7 @@ module Twiddle
     def selected_text = @value[Range.new(*selection, true)]
 
     def select(anchor, cursor)
-      @step = nil
+      @step = @goal = nil
       @anchor = anchor&.clamp(0, @value.length)
       @cursor = cursor.clamp(0, @value.length)
     end
@@ -211,6 +212,15 @@ module Twiddle
     def undo = travel(@past, @future)
     def redo = travel(@future, @past)
 
+    # The first and the last position of each line. The block returns the lines of a value that is new.
+    def lines
+      return [[0, @value.length]] unless @wrap
+      return @lines if @wrapped == [@value, @wrap]
+
+      @wrapped = [@value.dup, @wrap]
+      @lines = yield
+    end
+
     private
 
     def replace(first, last, text, step)
@@ -223,7 +233,7 @@ module Twiddle
       @future.clear
       @value = @value[0, first] + text + @value[last..]
       @cursor = first + text.length
-      @anchor = nil
+      @anchor = @goal = nil
       @step = step
     end
 
@@ -232,7 +242,7 @@ module Twiddle
 
       to << [@value, @anchor, @cursor]
       @value, @anchor, @cursor = from.pop
-      @step = nil
+      @step = @goal = nil
     end
   end
   private_constant :TextEdit
@@ -285,6 +295,7 @@ module Twiddle
       @mouse_owner = nil
       @loose_widgets = []
       @text_edits = {}
+      @advances = {}
       @drag_states = {}
       @headers = {}
       @list_scrolls = {}
@@ -688,47 +699,53 @@ module Twiddle
       channels
     end
 
-    def input_text(label, value, width: fit(180))
+    def input_text(label, value, width: fit(180), &block) = text_widget(label, value, width, 22, 16, &block)
+
+    # Edits text of several lines, and wraps the ones that are wider than the area.
+    def text_area(label, value, rows: 6, width: fit(180), &block)
+      raise ArgumentError, "text area rows must be positive" unless rows.positive?
+
+      line_height = @font.line_height + 4
+      text_widget(label, value, width, rows * line_height + 8, line_height, wrap: [width - 12, 1].max, &block)
+    end
+
+    def text_widget(label, value, width, height, line_height, wrap: nil)
       id = @ids.id(label)
       claim_id(id)
       x, y = @cursor
       original = value.to_s
       edit = (@text_edits[id] ||= TextEdit.new(original))
       edit.load(original) unless @focus == id
+      edit.wrap = wrap
       @text_fields << id
-      hovered = hit?(x, y, width, 22)
+      hovered = hit?(x, y, width, height)
       mark_hover(id) if hovered
       if hovered && @input.mouse_pressed
         @focus = @active = id
-        edit.press = column_at(edit.value, @input.x - x - 4 + edit.scroll)
-        edit.move(@previous_focus == id ? edit.press : edit.value.length)
+        edit.press = position_at(edit, x, y, line_height)
+        edit.move(wrap || @previous_focus == id ? edit.press : edit.value.length)
       elsif @focus == id && @active == id
-        column = column_at(edit.value, @input.x - x - 4 + edit.scroll)
-        edit.select(edit.press, column) if column != edit.press || edit.selected?
+        position = position_at(edit, x, y, line_height)
+        edit.select(edit.press, position) if position != edit.press || edit.selected?
       end
       if @focus == id
         @wants_keyboard = true
         @input.keystrokes.each do |key, text, modifiers, shortcut|
-          edit_text(edit, key, text, modifiers.include?(:shift), shortcut)
+          edit_text(edit, key, text, modifiers.include?(:shift), shortcut, height / line_height)
           break unless @focus == id && @focus_step.nil?
         end
       end
-      cursor_x = text_width(edit.value[0, edit.cursor])
-      edit.scroll = @focus == id ? [[edit.scroll, cursor_x - (width - 8)].max, cursor_x].min : 0
-      left = x + 4 - edit.scroll
-      @draw_list.fill_rect(x, y, width, 22, color(:input))
-      @draw_list.push_clip(x, y, width, 22)
-      if edit.selected?
-        first, last = edit.selection.map { |position| text_width(edit.value[0, position]) }
-        @draw_list.fill_rect(left + first, y + 3, last - first, 16, color(:button_hover))
-      end
-      text(edit.value, left, y + 5)
-      @draw_list.line(left + cursor_x, y + 4, left + cursor_x, y + 19, color(:text)) if @focus == id
+      @draw_list.fill_rect(x, y, width, height, color(:input))
+      @draw_list.push_clip(x, y, width, height)
+      focused = @focus == id
+      wrap ? scroll_area(edit, x, y, width, height, line_height, hovered, focused) : scroll_field(edit, width - 8, focused)
+      draw_lines(edit, x, y, height, line_height, focused)
       @draw_list.pop_clip
-      advance_past_caption(label, 26, width)
+      advance_past_caption(label, height + 4, width)
       yield(edit.value) if block_given? && edit.value != original
       edit.value
     end
+    private :text_widget
 
     def progress_bar(value, width: fit(160))
       value = [[value.to_f, 0].max, 1].min
@@ -904,35 +921,162 @@ module Twiddle
       @draw_list.text(value.to_s, x, y, color(:text))
     end
 
-    # Without a selection, copy and cut take the whole field, which holds one short value.
-    def edit_text(edit, key, text, extend, shortcut)
+    # Without a selection, copy and cut take the whole field, which holds one short value, but nothing from a text area.
+    def edit_text(edit, key, text, extend, shortcut, page)
       case shortcut
       when :select_all then return edit.select_all
       when :undo then return extend ? edit.redo : edit.undo
       when :redo then return edit.redo
       when :copy, :cut
-        edit.select_all unless shortcut == :copy || edit.selected?
-        copied = edit.selected? ? edit.selected_text : edit.value
-        @clipboard.clipboard_text = copied unless copied.empty?
-        edit.paste("") if shortcut == :cut
-        return
+        copied = edit.selected? || edit.wrap ? edit.selected_text : edit.value
+        return if copied.empty?
+
+        @clipboard.clipboard_text = copied
+        return if shortcut == :copy
+
+        edit.select_all unless edit.selected?
+        return edit.paste("")
       when :paste
-        pasted = @input.printable(@clipboard.clipboard_text.to_s.scrub(""))
+        pasted = @clipboard.clipboard_text.to_s.scrub("").gsub(/\r\n?/, "\n")
+        pasted = @input.printable(pasted, edit.wrap ? "\n\t" : "")
         return pasted.empty? ? nil : edit.paste(pasted)
       end
+      return edit.insert("\n") if key == :enter && edit.wrap
+
       edit.move(edit.cursor) if %i[enter escape tab].include?(key)
       first, last = edit.selection
       stepping = extend || !edit.selected?
       case key
       when :left then edit.move(stepping ? edit.cursor - 1 : first, extend: extend)
       when :right then edit.move(stepping ? edit.cursor + 1 : last, extend: extend)
-      when :home then edit.move(0, extend: extend)
-      when :end then edit.move(edit.value.length, extend: extend)
+      when :up then move_line(edit, -1, extend)
+      when :down then move_line(edit, 1, extend)
+      when :page_up then move_line(edit, -page, extend)
+      when :page_down then move_line(edit, page, extend)
+      when :home then edit.move(lines_of(edit)[line_of(edit)].first, extend: extend)
+      when :end then edit.move(line_end(edit, line_of(edit)), extend: extend)
       when :backspace then edit.delete(-1)
       when :delete then edit.delete(0)
       when :enter, :escape then @focus = nil
       when :tab then @focus_step = extend ? -1 : 1
       else edit.insert(text) unless text.empty?
+      end
+    end
+
+    def move_line(edit, distance, extend)
+      return unless edit.wrap
+
+      lines = lines_of(edit)
+      line = line_of(edit)
+      goal = edit.goal || text_width(edit.value[lines[line].first...edit.cursor])
+      target = line + distance
+      target = target.clamp(0, lines.length - 1) if distance.abs > 1
+      position = if target.negative? then 0
+                 elsif target >= lines.length then edit.value.length
+                 else position_in(edit, target, goal)
+                 end
+      edit.move(position, extend: extend)
+      edit.goal = goal
+    end
+
+    def lines_of(edit) = edit.lines { wrapped_lines(edit.value, edit.wrap) }
+    def line_of(edit) = lines_of(edit).rindex { |first, _| first <= edit.cursor }
+
+    # A line that continues in the next one ends before its last character, because the position after it is in the next.
+    def line_end(edit, line)
+      lines = lines_of(edit)
+      last = lines[line].last
+      lines[line + 1]&.first == last ? last - 1 : last
+    end
+
+    def position_in(edit, line, offset)
+      first = lines_of(edit)[line].first
+      first + column_at(edit.value[first...line_end(edit, line)], offset)
+    end
+
+    # Returns the position in the text that is nearest to the mouse.
+    def position_at(edit, x, y, line_height)
+      offset = @input.x - x - 4
+      return position_in(edit, 0, offset + edit.scroll) unless edit.wrap
+
+      line = ((@input.y - y - 4 + edit.scroll) / line_height).floor
+      position_in(edit, line.clamp(0, lines_of(edit).length - 1), offset)
+    end
+
+    def wrapped_lines(value, limit)
+      start = 0
+      (value.empty? ? [""] : value.split("\n", -1)).flat_map do |paragraph|
+        lines = [0, *line_breaks(paragraph, limit), paragraph.length].each_cons(2).map { |first, last| [start + first, start + last] }
+        start += paragraph.length + 1
+        lines
+      end
+    end
+
+    # Breaks before the word that does not fit, or inside of it if it is wider than a line. Spaces may hang over the edge.
+    def line_breaks(paragraph, limit)
+      breaks = []
+      start = word = width = word_width = 0
+      paragraph.each_char.with_index do |character, index|
+        advance = @advances[character] ||= text_width(character)
+        space = character == " " || character == "\t"
+        while !space && width + advance > limit && index > start
+          if word > start
+            start = word
+            width = word_width
+          else
+            start = word = index
+            width = word_width = 0
+          end
+          breaks << start
+        end
+        width += advance
+        word_width += advance
+        word, word_width = index + 1, 0 if space
+      end
+      breaks
+    end
+
+    def scroll_field(edit, width, focused)
+      return edit.scroll = 0 unless focused
+
+      cursor_x = text_width(edit.value[0, edit.cursor])
+      edit.scroll = [[edit.scroll, cursor_x - width].max, cursor_x].min
+    end
+
+    # Follows the cursor when it moves. The wheel can scroll away from it.
+    def scroll_area(edit, x, y, width, height, line_height, hovered, focused)
+      edit.scroll -= (@input.scroll_y * 20).round if hovered
+      if focused && edit.shown != edit.cursor
+        edit.shown = edit.cursor
+        top = line_of(edit) * line_height
+        edit.scroll = edit.scroll.clamp(top + line_height + 8 - height, top)
+      end
+      content = lines_of(edit).length * line_height + 8
+      edit.scroll = edit.scroll.clamp(0, [content - height, 0].max)
+      return if content <= height
+
+      @window[:lists] << [x, y, width, height] if @window
+      @draw_list.fill_rect(x + width - 4, y + edit.scroll * height / content, 4, [height * height / content, 4].max, color(:slider))
+    end
+
+    def draw_lines(edit, x, y, height, line_height, focused)
+      left, top = edit.wrap ? [x + 4, y + 5 - edit.scroll] : [x + 4 - edit.scroll, y + 5]
+      lines = lines_of(edit)
+      cursor_line = line_of(edit) if focused
+      selected = edit.selection if edit.selected?
+      visible = edit.wrap ? (edit.scroll / line_height).floor..((edit.scroll + height) / line_height).floor : 0..0
+      lines[visible].each.with_index(visible.begin) do |(first, last), index|
+        line_top = top + index * line_height
+        if selected && selected[0] <= last && selected[1] > first
+          from, to = selected.map { |position| text_width(edit.value[first...position.clamp(first, last)]) }
+          to += 4 if selected[1] > last && lines[index + 1]&.first != last
+          @draw_list.fill_rect(left + from, line_top - 2, to - from, line_height, color(:button_hover))
+        end
+        text(edit.value[first...last], left, line_top)
+        next unless index == cursor_line
+
+        cursor_x = left + text_width(edit.value[first...edit.cursor])
+        @draw_list.line(cursor_x, line_top - 1, cursor_x, line_top + line_height - 2, color(:text))
       end
     end
 

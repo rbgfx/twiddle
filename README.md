@@ -17,7 +17,7 @@ Twiddle renders compact controls into Tessel images and accepts plain event hash
 
 ## Features
 
-- Buttons, checkboxes, radios, combo boxes, list boxes, sliders, drags, text fields, and color editors.
+- Buttons, checkboxes, radios, combo boxes, list boxes, sliders, drags, text fields, text areas, and color editors.
 - Columns and tables, tabs, progress bars, plots, collapsing headers, tooltips, and scrolling windows.
 - Deterministic widget IDs with duplicate detection in debug mode.
 - Logical coordinates with configurable rendering and input scale.
@@ -98,7 +98,7 @@ end
 | <code>slider(label, value, range)</code> | a number, or an Integer if <code>value</code> is one; a click with Control or Command opens a text field |
 | <code>drag(label, value, speed: 1.0, range: nil)</code> | a number |
 | <code>input_number(label, value, range:, step: nil)</code> | a number |
-| <code>input_text(label, value)</code> | a String |
+| <code>input_text(label, value)</code>, <code>text_area(label, value)</code> | a String |
 | <code>color_edit(label, value)</code> | an array of 3 or 4 channels from 0 to 255 |
 | <code>combo</code>, <code>list_box</code>, <code>tabs</code> <code>(label, value, options)</code> | the selected option |
 | <code>collapsing_header(label)</code> | <code>true</code> while open; the block draws its widgets |
@@ -209,6 +209,27 @@ object with the methods <code>clipboard_text</code> and
 clipboard = Struct.new(:clipboard_text).new("Ada")
 ui = Twiddle::Context.new(clipboard: clipboard)
 ~~~
+
+### Text areas
+
+<code>text_area</code> edits text of several lines in the same way. It shows
+<code>rows</code> lines at a time, wraps the ones that do not fit in its width,
+and scrolls with the cursor and the mouse wheel:
+
+~~~ruby
+notes = "Shopping list:\n- apples"
+
+ui.frame(events: []) do |g|
+  g.window("Notes", width: 320) do
+    notes = g.text_area("##notes", notes, rows: 8, width: 300)
+  end
+end
+~~~
+
+A click places the cursor. Up, Down, Page Up, and Page Down move between lines,
+and with Shift they extend the selection. Home and End move inside of a line.
+Enter starts a new line, so leave the area with Escape, Tab, or a click
+elsewhere. Copy and cut do nothing while no text is selected.
 
 ### Sharing the mouse and the keyboard
 

@@ -440,6 +440,120 @@ RSpec.describe Twiddle do
     end
   end
 
+  describe "text area" do
+    let(:clipboard) { Struct.new(:clipboard_text).new("") }
+    let(:ui) { Twiddle::Context.new(clipboard: clipboard) }
+    let(:letter) { Glyphic.default.text_width("M") }
+    let(:line_height) { Glyphic.default.line_height + 4 }
+
+    # Ten letters fit in a line.
+    def edit(text, *events, rows: 3, &on_change)
+      ui.frame(events: events) { |g| text = g.text_area("notes", text, rows: rows, width: 12 + 10 * letter, &on_change) }
+      text
+    end
+
+    def key(name, *modifiers, char: nil) = { type: :key_press, key: name, char: char, modifiers: modifiers }
+    def write(text) = key(nil, char: text)
+    def mouse(type, line, column) = { type: type, x: 4 + column * letter, y: 5 + line * line_height }
+
+    def click(text, line, column)
+      edit(edit(text, mouse(:mouse_press, line, column)), mouse(:mouse_release, line, column))
+    end
+
+    def shown_lines
+      ui.draw_list.commands.select { |command| command[0] == :text && command[2] == 4 }.map { |command| command[1] }
+    end
+
+    it "places the cursor in the line that is clicked and starts new lines with Enter" do
+      changes = []
+      text = click("one\ntwo\nthree", 1, 1)
+      text = edit(text, key(:enter, char: "\r"), write("x")) { |value| changes << value }
+      expect(text).to eq("one\nt\nxwo\nthree")
+      expect(changes).to eq([text])
+      expect(ui.wants_keyboard?).to be(true)
+
+      expect(edit(text, key(:backspace), key(:backspace), key(:escape), write("y"))).to eq("one\ntwo\nthree")
+      edit(text)
+      expect(ui.wants_keyboard?).to be(false)
+    end
+
+    it "wraps at spaces, and inside words that are wider than the area" do
+      edit("one two three four\n\nabcdefghijklmno pq rs", rows: 8)
+      expect(shown_lines).to eq(["one two ", "three four", "", "abcdefghij", "klmno pq ", "rs"])
+      edit("abcdefghij      k", rows: 8)
+      expect(shown_lines).to eq(["abcdefghij      ", "k"])
+      edit("", rows: 8)
+      expect(shown_lines).to eq([""])
+    end
+
+    it "moves between lines and keeps the column" do
+      text = click("abcdef\nx\nabcdef", 0, 4)
+      expect(edit(text, key(:down), write("1"))).to eq("abcdef\nx1\nabcdef")
+      expect(edit(text, key(:backspace), key(:up), key(:right), key(:right), key(:right), key(:down), key(:down), write("2"))).to eq("abcdef\nx\nabcd2ef")
+      expect(edit(text, key(:home), write("3"), key(:end), write("4"), key(:up), key(:up), key(:up), write("5"))).to eq("5abcdef\nx\n3abcd2ef4")
+      expect(edit(text, key(:down), key(:down), key(:down), write("6"))).to eq("5abcdef\nx\n3abcd2ef46")
+    end
+
+    it "moves to the ends of a wrapped line" do
+      text = click("one two three", 0, 2)
+      expect(edit(text, key(:end), write("!"))).to eq("one two! three")
+      expect(edit(text, key(:down), key(:home), write("?"))).to eq("one two! ?three")
+    end
+
+    it "copies, replaces, and restores a selection over several lines" do
+      text = click("one\ntwo\nthree", 0, 1)
+      text = edit(text, key(:x, :command), key(:v, :command))
+      expect([text, clipboard.clipboard_text]).to eq(["one\ntwo\nthree", ""])
+
+      text = edit(text, key(:down, :shift), key(:down, :shift), key(:c, :command), write("-"))
+      expect([text, clipboard.clipboard_text]).to eq(["o-hree", "ne\ntwo\nt"])
+      clipboard.clipboard_text = "1\r\n\t2\r3\e"
+      expect(edit(text, key(:v, :control))).to eq("o-1\n\t2\n3hree")
+      expect(edit(text, key(:z, :control), key(:z, :control))).to eq("one\ntwo\nthree")
+      expect(edit(text, key(:x, :control))).to eq("ohree")
+    end
+
+    it "selects with the mouse and marks every selected line" do
+      text = edit("one\n\nthree", mouse(:mouse_press, 0, 1))
+      text = edit(text, mouse(:mouse_move, 2, 2))
+      text = edit(text, mouse(:mouse_release, 2, 2))
+      marks = ui.draw_list.commands.select { |command| command[0] == :fill_rect && command[5] == ui.theme[:button_hover] }
+      expect(marks.map { |command| [command[1], command[3]] }).to eq([[4 + letter, 2 * letter + 4], [4, 4], [4, 2 * letter]])
+      expect(edit(text, key(:delete))).to eq("oree")
+    end
+
+    it "scrolls to the cursor and with the wheel, but not its window" do
+      text = (1..20).map(&:to_s).join("\n")
+      draw = lambda do |*events|
+        ui.frame(events: events) { |g| g.window("w", x: 0, y: 0, height: 80) { text = g.text_area("##a", text, rows: 3); g.spacing(200) } }
+        ui.draw_list.commands.select { |command| command[0] == :text && command[2] == 12 }.map { |command| command[1] }
+      end
+      at = ->(type, **event) { { type: type, x: 20, y: 40, **event } }
+      expect(draw.call.first).to eq("1")
+      draw.(at.(:mouse_press))
+      draw.(at.(:mouse_release))
+      expect(draw.(*Array.new(9) { key(:down) })).to include("10")
+      expect(draw.(at.(:scroll, dy: 50))).to include("1", "3")
+      expect(draw.()).to include("1", "3")
+      expect(draw.(at.(:scroll, dy: -500)).last).to eq("20")
+      expect(draw.(key(:up))).to include("9")
+      expect(draw.(key(:page_down), key(:page_down))).to include("15")
+
+      text = "short"
+      draw.(at.(:mouse_press, x: 200, y: 200), at.(:mouse_release))
+      expect(draw.()).to eq(["short"])
+    end
+
+    it "shows what the program adds to the text" do
+      log = +"one"
+      edit(log)
+      log << "\ntwo"
+      edit(log)
+      expect(shown_lines).to eq(%w[one two])
+      expect { edit(log, rows: 0) }.to raise_error(ArgumentError, "text area rows must be positive")
+    end
+  end
+
   it "shows the label of a text field beside it unless it is only an ID" do
     ui = Twiddle::Context.new
     ui.frame do |g|
