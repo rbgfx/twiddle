@@ -112,6 +112,23 @@ when it changes. The block of a button runs after a click.
 of its widget. Add a suffix that starts with <code>##</code>, which is not shown,
 to use the same label twice.
 
+### Disabled widgets
+
+<code>disabled</code> draws the widgets of its block paler, and they ignore the
+mouse and the keyboard. Pass a condition to disable them only while it is true:
+
+~~~ruby
+shadows = true
+softness = 0.5
+
+ui.frame(events: []) do |g|
+  g.window("Video") do
+    shadows = g.checkbox("shadows", shadows)
+    g.disabled(!shadows) { softness = g.slider("softness", softness, 0.0..1.0) }
+  end
+end
+~~~
+
 ### Columns and tables
 
 <code>columns</code> takes the width of each column. A <code>nil</code> width

@@ -346,6 +346,7 @@ module Twiddle
       @window_order = []
       @window_ranges = []
       @window_interaction_allowed = true
+      @disabled = false
     end
 
     def theme(values = nil, **overrides)
@@ -470,6 +471,15 @@ module Twiddle
       text(value, @cursor[0], @cursor[1])
       advance(24, text_width(value))
       nil
+    end
+
+    # Draws the widgets of the block paler. They ignore the mouse and the keyboard while the condition is true.
+    def disabled(condition = true)
+      previous = @disabled
+      @disabled ||= condition
+      yield self
+    ensure
+      @disabled = previous
     end
 
     def push_id(value) = @ids.push(value)
@@ -751,7 +761,7 @@ module Twiddle
       edit = (@text_edits[id] ||= TextEdit.new(original))
       edit.load(original) unless @focus == id
       edit.wrap = wrap
-      @text_fields << id
+      @text_fields << id unless @disabled
       hovered = hit?(x, y, width, height)
       mark_hover(id) if hovered
       if hovered && @input.mouse_pressed
@@ -1272,7 +1282,7 @@ module Twiddle
 
     def hit?(x, y, width, height)
       @loose_widgets << [x, y, width, height] unless @window
-      !over_popup? && @window_interaction_allowed && @input.x >= x && @input.x < x + width && @input.y >= y && @input.y < y + height && point_in_rect?(@input.x, @input.y, @interaction_clip)
+      !@disabled && !over_popup? && @window_interaction_allowed && @input.x >= x && @input.x < x + width && @input.y >= y && @input.y < y + height && point_in_rect?(@input.x, @input.y, @interaction_clip)
     end
 
     def reorder_windows
@@ -1322,10 +1332,18 @@ module Twiddle
     # Every widget claims its ID before it checks for the mouse.
     def claim_id(id)
       @widget_hovered = false
+      release(id) if @disabled
       return unless @debug
       raise Error, "duplicate widget id: #{id}" if @used_ids.key?(id)
 
       @used_ids[id] = true
+    end
+
+    # Ends what the mouse and the keyboard were doing with a widget.
+    def release(id)
+      @active = nil if @active == id
+      @focus = nil if @focus == id
+      @popup = @popup_rect = nil if @popup&.fetch(:id) == id
     end
 
     def set_theme(values)
@@ -1337,10 +1355,12 @@ module Twiddle
 
         @theme[key] = Tessel::Color.pack(value).bytes.freeze
       end
+      window = @theme[:window]
+      @pale_theme = @theme.transform_values { |color| [*color.first(3).zip(window).map { |pair| pair.sum / 2 }, color[3]] }
     end
 
     def color(key)
-      @theme.fetch(key)
+      (@disabled ? @pale_theme : @theme).fetch(key)
     end
   end
 end

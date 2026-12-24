@@ -12,6 +12,7 @@ module Twiddle
     def color_edit: (String label, Array[Numeric] value, ?alpha: bool, ?width: Numeric) ?{ (Array[Numeric] value) -> untyped } -> Array[Numeric]
     def columns: (Integer | Array[Numeric?] widths) { (Context gui) -> untyped } -> untyped
     def next_column: () -> untyped
+    def disabled: [T] (?untyped condition) { (Context gui) -> T } -> T
     def tabs: [T] (String label, T? value, Array[T] options) ?{ (T value) -> untyped } -> T?
     def list_box: [T] (String label, T? value, Array[T] options, ?rows: Integer, ?width: Numeric) ?{ (T value) -> untyped } -> T?
   end

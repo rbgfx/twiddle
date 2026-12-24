@@ -1348,4 +1348,74 @@ RSpec.describe Twiddle do
     expect(typed.(1.0, "7", range: 0.0..20.0, step: 5)).to eql(5.0)
     expect(typed.(10, "7", range: 0..100, step: 5)).to eql(5)
   end
+
+  describe "disabled" do
+    let(:ui) { Twiddle::Context.new(debug: true) }
+
+    def draw(*events, disabled: true, &block)
+      ui.frame(events: events) { |g| g.window("w", x: 0, y: 0, width: 300, height: 300) { g.disabled(disabled) { block.call(g) } } }
+    end
+
+    it "ignores the mouse and draws paler colors" do
+      calls = []
+      widgets = lambda do |g|
+        calls << :button if g.button("go")
+        g.checkbox("on", false) { calls << :checkbox }
+        g.slider("speed", 1.0, 0.0..4.0) { calls << :slider }
+        g.combo("mode", :a, %i[a b]) { calls << :combo }
+      end
+      click = lambda do |disabled|
+        [40, 62, 90, 110].each do |y|
+          draw({ type: :mouse_press, x: 100, y: y }, disabled: disabled, &widgets)
+          draw({ type: :mouse_release, x: 100, y: y }, disabled: disabled, &widgets)
+        end
+      end
+
+      click.(true)
+      expect(calls).to be_empty
+      expect(ui.wants_mouse?).to be(true)
+      pale = ui.draw_list.commands.find { |command| command[1] == "go" }.last
+      click.(nil)
+      expect(calls).to include(:button, :checkbox, :slider)
+      expect(pale).not_to eq(ui.draw_list.commands.find { |command| command[1] == "go" }.last)
+    end
+
+    it "ends a drag, closes a list, and takes the focus from a field" do
+      value = 1.0
+      slider = ->(g) { value = g.slider("speed", value, 0.0..4.0) }
+      draw({ type: :mouse_press, x: 20, y: 40 }, disabled: false, &slider)
+      before = value
+      draw({ type: :mouse_move, x: 120, y: 40 }, &slider)
+      expect(value).to eq(before)
+      draw({ type: :mouse_release, x: 120, y: 40 }, &slider)
+
+      text = "a"
+      field = ->(g) { text = g.input_text("name", text) }
+      draw({ type: :mouse_press, x: 20, y: 40 }, disabled: false, &field)
+      draw({ type: :mouse_release, x: 20, y: 40 }, { type: :key_press, char: "b" }, disabled: false, &field)
+      draw({ type: :key_press, char: "c" }, &field)
+      expect([text, ui.wants_keyboard?]).to eq(["ab", false])
+
+      combo = ->(g) { g.combo("mode", :a, %i[a other]) }
+      draw({ type: :mouse_press, x: 20, y: 40 }, disabled: false, &combo)
+      draw({ type: :mouse_release, x: 20, y: 40 }, disabled: false, &combo)
+      draw(disabled: false, &combo)
+      expect(ui.draw_list.commands.map { |command| command[1] }).to include("other")
+      draw(&combo)
+      expect(ui.draw_list.commands.map { |command| command[1] }).not_to include("other")
+    end
+
+    it "is skipped by Tab, stays in effect inside of a nested block, and ends with its block" do
+      values = { a: "a", b: "b", c: "c" }
+      fields = lambda do |g|
+        values[:a] = g.input_text("a", values[:a])
+        g.disabled { g.disabled(false) { values[:b] = g.input_text("b", values[:b]) } }
+        values[:c] = g.input_text("c", values[:c])
+      end
+      draw({ type: :mouse_press, x: 20, y: 40 }, disabled: false, &fields)
+      draw({ type: :mouse_release, x: 20, y: 40 }, { type: :key_press, key: :tab }, { type: :key_press, char: "x" }, disabled: false, &fields)
+      draw(disabled: false, &fields)
+      expect(values).to eq(a: "a", b: "b", c: "cx")
+    end
+  end
 end
