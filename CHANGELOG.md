@@ -6,6 +6,7 @@
 - Take back and repeat changes in text fields with Command or Control and Z, Shift-Z, or Y.
 - Select a part of the text by dragging, or with Shift and Left, Right, Home, or End. Copy and cut take the selection, and the whole field without one.
 - Type into the next field what follows a Tab in the same frame. Fast typing and slow frames lost these characters.
+- Return the decimal number from `input_number` with a `step`. A step of 0.05 turned 1.15 into 1.1500000000000001 and showed it in the field. The result is a Float now unless the value is an Integer; an Integer step returned Integers for Float values too.
 - Leave out what a window has scrolled away from `draw_list` and from rendering. A table with 2,000 rows takes about half the time per frame, and one with 200 rows about 30% less.
 
 ## [0.3.0] - 2026-12-24

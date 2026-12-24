@@ -1333,4 +1333,19 @@ RSpec.describe Twiddle do
     texts.call({ type: :mouse_move, x: 20, y: 60 }, { type: :scroll, dy: -120 })
     expect(texts.call).to include(*(100..103).map { |row| "row #{row}" }).and(satisfy { |rows| rows.length < 8 })
   end
+
+  it "rounds a number to a decimal step without extra digits" do
+    typed = lambda do |value, text, **options|
+      ui = Twiddle::Context.new
+      ui.frame(events: [{ type: :mouse_press, x: 5, y: 5 }]) { |g| g.input_number("n", value, **options) }
+      events = [{ type: :key_press, key: :a, modifiers: [:control] }, *text.chars.map { |char| { type: :key_press, char: char } }]
+      ui.frame(events: events) { |g| value = g.input_number("n", value, **options) }
+      value
+    end
+
+    expect(typed.(1.0, "1.15", range: 0.0..5.0, step: 0.05)).to eql(1.15)
+    expect(typed.(1.0, "0.32", range: 0.0..5.0, step: 0.1)).to eql(0.3)
+    expect(typed.(1.0, "7", range: 0.0..20.0, step: 5)).to eql(5.0)
+    expect(typed.(10, "7", range: 0..100, step: 5)).to eql(5)
+  end
 end

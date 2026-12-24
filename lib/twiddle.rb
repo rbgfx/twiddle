@@ -681,7 +681,8 @@ module Twiddle
       parsed = Float(input_text(label, value, width: width), exception: false)
       return original unless parsed&.finite?
 
-      parsed = (parsed / step).round * step if step
+      # 23 * 0.05 is 1.1500000000000001, so multiply the decimal digits of the step.
+      parsed = ((parsed / step).round * Rational(step.to_s)).to_f if step
       parsed = [[parsed, range.begin.to_f].max, range.end.to_f].min
       parsed = parsed.round if value.is_a?(Integer)
       yield(parsed) if block_given? && parsed != original
