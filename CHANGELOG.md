@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.0] - 2026-12-24
 
 - Copy, cut, paste, and select the text of a field with Command or Control and C, X, V, or A. `Twiddle::RBGL.attach` uses the clipboard of the window, and `Context.new(clipboard:)` accepts your own.
 - Add `columns` and `next_column` to place widgets side by side and to draw tables.
