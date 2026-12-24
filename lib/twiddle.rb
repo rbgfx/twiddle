@@ -181,6 +181,7 @@ module Twiddle
       @ids = IdStack.new
       @draw_list = DrawList.new
       @overlay = DrawList.new
+      @text_layers = {}
       @windows = {}
       @cursor = [0, 0]
       @hot = @active = nil
@@ -705,6 +706,8 @@ module Twiddle
     def render_commands(image)
       clips = []
       clip = nil
+      @previous_text_layers = @text_layers
+      @text_layers = {}
       @draw_list.commands.each do |command|
         case command[0]
         when :fill_rect then fill(image, *command[1, 4], command[5], clip)
@@ -855,9 +858,26 @@ module Twiddle
       rectangle = visible && clipped(text_bounds(value, x, y), visible)
       return unless rectangle
 
-      layer = Tessel::Image.new(rectangle[2], rectangle[3])
-      @font.draw(layer, x - rectangle[0], y - rectangle[1], value, color: color)
-      image.blit(layer, rectangle[0], rectangle[1], blend: :alpha)
+      layer, left, top = text_layer(value, x - rectangle[0], y - rectangle[1], *rectangle.last(2), color)
+      image.blit(layer, rectangle[0] + left, rectangle[1] + top, blend: :alpha)
+    end
+
+    # Most text stays the same from one frame to the next, so reuse what the previous frame drew.
+    def text_layer(value, x, y, width, height, color)
+      key = [-value, x, y, width, height, color]
+      @text_layers[key] ||= @previous_text_layers[key] || trim(Tessel::Image.new(width, height).tap { |layer| @font.draw(layer, x, y, value, color: color) })
+    end
+
+    # Cuts off the transparent margins, which cost as much to blend as the text. Returns the image and its offset.
+    def trim(layer)
+      rows = layer.bytes.unpack("a#{layer.width * 4}" * layer.height)
+      drawn = rows.each_index.select { |row| rows[row].match?(/[^\0]/n) }
+      return [layer, 0, 0] if drawn.empty?
+
+      top, bottom = drawn.minmax
+      left = drawn.map { |row| rows[row].index(/[^\0]/n) / 4 }.min
+      right = drawn.map { |row| rows[row].rindex(/[^\0]/n) / 4 }.max
+      [layer.crop(left, top, right - left + 1, bottom - top + 1), left, top]
     end
 
     # Glyphs can extend past their advance, so allow one line height on each side.

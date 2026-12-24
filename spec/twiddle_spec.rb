@@ -821,6 +821,20 @@ RSpec.describe Twiddle do
     end
   end
 
+  it "draws text that changes, moves, or repeats like a new context" do
+    text = +"one"
+    render = lambda do |ui, width|
+      ui.frame { |g| g.window("w#{width}", width: width) { g.label(text); g.label("fixed"); g.label(" ") } }
+      ui.render(Tessel::Image.new(200, 120)).bytes
+    end
+    ui = Twiddle::Context.new
+    render.call(ui, 180)
+    [-> {}, -> { text << " two" }, -> { ui.theme(text: "#ff0000") }, -> { text.replace("one") }].each do |change|
+      change.call
+      [180, 40].each { |width| expect(render.call(ui, width)).to eq(render.call(Twiddle::Context.new(theme: ui.theme), width)) }
+    end
+  end
+
   it "draws tooltips above windows without clipping them" do
     ui = Twiddle::Context.new(theme: { tooltip: [1, 2, 3] })
     2.times do
