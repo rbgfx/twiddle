@@ -2,6 +2,7 @@ module Twiddle
   VERSION: String
   # See the writing guide of rbs: https://github.com/ruby/rbs#guides
   class Context
+    def initialize: (?font: untyped, ?scale: Numeric, ?debug: bool, ?theme: Hash[Symbol, untyped], ?clipboard: untyped) -> void
     def wants_mouse?: () -> bool
     def wants_mouse_at?: (Numeric x, Numeric y) -> bool
     def wants_keyboard?: () -> bool

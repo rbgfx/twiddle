@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Copy, cut, paste, and select the text of a field with Command or Control and C, X, V, or A. `Twiddle::RBGL.attach` uses the clipboard of the window, and `Context.new(clipboard:)` accepts your own.
 - Stop raising `NoMethodError` for key presses on Wayland, whose modifiers RBGL 1.0.2 reports as a hash.
 
 ## [0.2.0] - 2026-12-24

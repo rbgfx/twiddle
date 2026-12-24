@@ -162,6 +162,19 @@ Delete edit the text. Tab and Shift-Tab move between the fields of the current
 frame. Enter and Escape leave the field. <code>wants_keyboard?</code> is true
 while a field has focus.
 
+Command or Control with C, X, V, and A copies, cuts, pastes, and selects the
+text. Copy and cut always take the whole field. Paste inserts at the cursor, or
+replaces the text after select all. By default the text stays inside this
+context. <code>Twiddle::RBGL.attach</code> uses the clipboard of the system when
+<code>window.clipboard_available?</code> is true. For other programs, pass an
+object with the methods <code>clipboard_text</code> and
+<code>clipboard_text=</code>:
+
+~~~ruby
+clipboard = Struct.new(:clipboard_text).new("Ada")
+ui = Twiddle::Context.new(clipboard: clipboard)
+~~~
+
 ### Sharing the mouse and the keyboard
 
 Check <code>wants_mouse?</code> and <code>wants_keyboard?</code> after

@@ -21,9 +21,10 @@ module Twiddle
     # The left button is 0 on Cocoa and terminals but 1 on X11, Wayland, and the web, so the right button of Cocoa,
     # which is also 1, still clicks. X11 reports wheel steps as buttons 4 to 7.
     CLICK_BUTTONS = [nil, 0, 1].freeze
-    private_constant :SHORTCUT_MODIFIERS, :DIGIT_NAMES, :CLICK_BUTTONS
+    SHORTCUTS = { "a" => :select_all, "c" => :copy, "x" => :cut, "v" => :paste }.freeze
+    private_constant :SHORTCUT_MODIFIERS, :DIGIT_NAMES, :CLICK_BUTTONS, :SHORTCUTS
 
-    # keystrokes holds [key, text, modifiers] in the order the keys were pressed.
+    # keystrokes holds [key, text, modifiers, shortcut] in the order the keys were pressed.
     attr_reader :x, :y, :scroll_x, :scroll_y, :chars, :modifiers, :keys_pressed, :keystrokes
     attr_accessor :mouse_down, :mouse_pressed, :mouse_released
 
@@ -56,13 +57,22 @@ module Twiddle
           text = event[:char]&.to_s || ascii_for(key) || ""
           @chars << text
           modifiers = modifier_names(event[:modifiers])
-          @keystrokes << [key, (modifiers & SHORTCUT_MODIFIERS).empty? ? printable(text) : "", modifiers]
+          command = (modifiers & SHORTCUT_MODIFIERS).any?
+          @keystrokes << [key, command ? "" : printable(text), modifiers, command ? shortcut(key, event[:char]) : nil]
         when :blur then @mouse_down = false; @mouse_released = true; @buttons_down.clear
         end
       end
     end
 
     def button_down? = @buttons_down.any?
+
+    # macOS reports arrow and function keys as characters from U+F700 to U+F8FF.
+    def printable(text)
+      text.each_char.reject do |character|
+        code = character.ord
+        code < 32 || code.between?(127, 159) || code.between?(0xF700, 0xF8FF)
+      end.join
+    end
 
     private
 
@@ -81,12 +91,10 @@ module Twiddle
       @buttons_down = {}
     end
 
-    # macOS reports arrow and function keys as characters from U+F700 to U+F8FF.
-    def printable(text)
-      text.each_char.reject do |character|
-        code = character.ord
-        code < 32 || code.between?(127, 159) || code.between?(0xF700, 0xF8FF)
-      end.join
+    # The key names a position, so prefer the letter of the user's keyboard layout.
+    def shortcut(key, character)
+      letter = character.to_s.match?(/\A[a-z]\z/i) ? character : key
+      SHORTCUTS[letter.to_s.downcase]
     end
 
     def ascii_for(key)
@@ -154,13 +162,18 @@ module Twiddle
   end
 
   class Context
+    # Copies between the text fields of one context when the program supplies no clipboard.
+    LocalClipboard = Struct.new(:clipboard_text)
+    private_constant :LocalClipboard
+
     attr_reader :input, :draw_list
 
-    def initialize(font: nil, scale: 1.0, debug: false, theme: {})
+    def initialize(font: nil, scale: 1.0, debug: false, theme: {}, clipboard: nil)
       @font = font || Glyphic.default
       @scale = Float(scale)
       raise ArgumentError, "scale must be positive and finite" unless @scale.positive? && @scale.finite?
       @debug = debug
+      @clipboard = clipboard || LocalClipboard.new
       @theme = DEFAULT_THEME.transform_values(&:dup)
       set_theme(theme)
       @input = Input.new
@@ -579,19 +592,20 @@ module Twiddle
       x, y = @cursor
       original = value.to_s
       state = (@text_states[id] ||= { value: original, cursor: original.length, scroll: 0 })
-      state[:value] = original unless @focus == id
+      state.update(value: original, selected: false) unless @focus == id
       state[:cursor] = [state[:cursor], state[:value].length].min
       @text_fields << id
       hovered = hit?(x, y, width, 22)
       mark_hover(id) if hovered
       if hovered && @input.mouse_pressed
         @focus = id
+        state[:selected] = false
         state[:cursor] = @previous_focus == id ? cursor_at(state, @input.x - x - 4) : state[:value].length
       end
       if @focus == id
         @wants_keyboard = true
-        @input.keystrokes.each do |key, text, modifiers|
-          edit_text(state, key, text, modifiers)
+        @input.keystrokes.each do |key, text, modifiers, shortcut|
+          edit_text(state, key, text, modifiers, shortcut)
           break unless @focus == id && @focus_step.nil?
         end
       end
@@ -599,6 +613,7 @@ module Twiddle
       state[:scroll] = @focus == id ? [[state[:scroll], cursor_x - (width - 8)].max, cursor_x].min : 0
       @draw_list.fill_rect(x, y, width, 22, color(:input))
       @draw_list.push_clip(x, y, width, 22)
+      @draw_list.fill_rect(x + 4 - state[:scroll], y + 3, text_width(state[:value]), 16, color(:button_hover)) if state[:selected]
       text(state[:value], x + 4 - state[:scroll], y + 5)
       cursor_x += x + 4 - state[:scroll]
       @draw_list.line(cursor_x, y + 4, cursor_x, y + 19, color(:text)) if @focus == id
@@ -738,27 +753,40 @@ module Twiddle
       @draw_list.text(value.to_s, x, y, color(:text))
     end
 
-    def edit_text(state, key, text, modifiers)
-      value, cursor = state.values_at(:value, :cursor)
+    # Copy and cut take the whole field, which holds one short value. Select all lets the next text replace it.
+    def edit_text(state, key, text, modifiers, shortcut)
+      value, cursor, selected = state.values_at(:value, :cursor, :selected)
+      case shortcut
+      when :select_all then return state[:selected] = true
+      when :copy, :cut
+        @clipboard.clipboard_text = value unless value.empty?
+        state.update(value: "", cursor: 0, selected: false) if shortcut == :cut
+        return
+      when :paste then text = @input.printable(@clipboard.clipboard_text.to_s.scrub(""))
+      end
       case key
-      when :left then cursor -= 1 if cursor.positive?
-      when :right then cursor += 1 if cursor < value.length
+      when :left then cursor = selected ? 0 : [cursor - 1, 0].max
+      when :right then cursor = selected ? value.length : [cursor + 1, value.length].min
       when :home then cursor = 0
       when :end then cursor = value.length
-      when :backspace
-        if cursor.positive?
-          cursor -= 1
-          value = value[0, cursor] + value[cursor + 1..]
+      when :backspace, :delete
+        first = key == :backspace ? cursor - 1 : cursor
+        if selected
+          value, cursor = "", 0
+        elsif first.between?(0, value.length - 1)
+          value = value[0, first] + value[first + 1..]
+          cursor = first
         end
-      when :delete then value = value[0, cursor] + value[cursor + 1..].to_s
       when :enter, :escape then @focus = nil
       when :tab then @focus_step = modifiers.include?(:shift) ? -1 : 1
       else
+        return if text.empty?
+
+        value, cursor = "", 0 if selected
         value = value[0, cursor] + text + value[cursor..]
         cursor += text.length
       end
-      state[:value] = value
-      state[:cursor] = cursor
+      state.update(value: value, cursor: cursor, selected: false)
     end
 
     def cursor_at(state, offset)

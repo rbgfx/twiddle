@@ -271,6 +271,62 @@ RSpec.describe Twiddle do
       expect(first).to eq("abc")
     end
 
+    def shortcut(name, **event) = { key: name, char: name.to_s, modifiers: [:command], **event }
+
+    it "copies, cuts, and pastes at the cursor in the order of the keys" do
+      click(5, 5)
+      expect(type(shortcut(:c), { key: :left }, shortcut(:v), { char: "!" })).to eq("aab!b")
+      expect(type(shortcut(:x), { char: "x" }, shortcut(:v))).to eq("xaab!b")
+      type({ key: :tab })
+      type(shortcut(:v))
+      expect(texts["b"]).to eq("aab!b")
+    end
+
+    it "replaces the text after select all" do
+      click(5, 5)
+      type(shortcut(:a))
+      selection = ui.draw_list.commands.count { |command| command.first == :fill_rect && command[5] == ui.theme[:button_hover] }
+      expect(selection).to eq(1)
+      expect(type({ key: :left_meta, char: "" }, { char: "x" }, { char: "y" })).to eq("xy")
+      expect(type(shortcut(:a), { key: :backspace, char: "\x7F" })).to eq("")
+      expect(type({ char: "abc" }, shortcut(:a), { key: :left }, { char: "1" }, shortcut(:a), { key: :right }, { char: "2" })).to eq("1abc2")
+      expect(type(shortcut(:c), shortcut(:a), shortcut(:v), shortcut(:v))).to eq("1abc21abc2")
+    end
+
+    it "drops the selection after a click and in a field without focus" do
+      click(5, 5)
+      type(shortcut(:a))
+      click(175, 5)
+      expect(type({ char: "c" })).to eq("abc")
+      type(shortcut(:a), { key: :tab })
+      type({ key: :tab })
+      expect(type({ char: "d" })).to eq("abcd")
+    end
+
+    it "finds shortcuts by the letter of the layout and by the key without one" do
+      click(5, 5)
+      expect(type({ key: :i, char: "c", modifiers: [:command] }, { key: :period, char: "v", modifiers: [:command] })).to eq("abab")
+      expect(type({ key: :x, char: "\x18", modifiers: [:control] })).to eq("")
+      expect(type({ key: :v, modifiers: ["control"] })).to eq("abab")
+      expect(type({ key: :v, char: "√", modifiers: [:option] })).to eq("abab√")
+    end
+
+    it "uses the clipboard that the program supplies" do
+      clipboard = Struct.new(:clipboard_text).new("1\n2\t\xFF3")
+      field = Twiddle::Context.new(clipboard: clipboard)
+      text = ""
+      draw = ->(events) { field.frame(events: events) { |g| text = g.input_text("a", text) } }
+      draw.call([{ type: :mouse_press, x: 5, y: 5 }, { type: :mouse_release, x: 5, y: 5 }, { type: :key_press, **shortcut(:v) }])
+      expect(text).to eq("123")
+      draw.call([{ type: :key_press, **shortcut(:c) }])
+      expect(clipboard.clipboard_text).to eq("123")
+      draw.call([{ type: :key_press, **shortcut(:x) }, { type: :key_press, **shortcut(:c) }])
+      expect([text, clipboard.clipboard_text]).to eq(["", "123"])
+      clipboard.clipboard_text = nil
+      draw.call([{ type: :key_press, **shortcut(:v) }])
+      expect(text).to eq("")
+    end
+
     it "places the cursor where a focused field is clicked" do
       click(5, 5)
       click(5, 5)
@@ -842,6 +898,21 @@ RSpec.describe Twiddle do
     expect([gui.wants_mouse?, gui.wants_keyboard?]).to eq([false, false])
     expect(image.width).to eq(32)
     expect(window.pixels.bytesize).to eq(32 * 24 * 4)
+  end
+
+  it "shares the clipboard of an rbgl window only if the window has one" do
+    window_class = Struct.new(:clipboard_text, :available) do
+      def clipboard_available? = available
+    end
+    pasted = [true, false].map do |available|
+      gui = Twiddle::RBGL.attach(window_class.new("shared", available))
+      text = ""
+      events = [{ type: :mouse_press, x: 5, y: 5 }, { type: :key_press, key: :v, modifiers: [:control] }]
+      gui.frame(events: events) { |g| text = g.input_text("a", text) }
+      text
+    end
+
+    expect(pasted).to eq(["shared", ""])
   end
 
   it "shows tooltips only after the hover delay" do

@@ -9,7 +9,8 @@ module Twiddle
 
       def initialize(window, font: nil, scale: 1.0)
         @window = window
-        @ui = Context.new(font: font, scale: scale)
+        clipboard = window if window.respond_to?(:clipboard_available?) && window.clipboard_available?
+        @ui = Context.new(font: font, scale: scale, clipboard: clipboard)
       end
 
       def frame(events: @window.poll_events_raw)
