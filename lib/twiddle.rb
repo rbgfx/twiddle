@@ -38,7 +38,7 @@ module Twiddle
       @keys_pressed = []
       @keystrokes = []
       events.each do |event|
-        @modifiers = event[:modifiers] if event.key?(:modifiers)
+        @modifiers = modifier_names(event[:modifiers]) if event.key?(:modifiers)
         case event[:type].to_sym
         when :mouse_move then @x, @y = logical_point(event, scale)
         when :mouse_press
@@ -55,7 +55,7 @@ module Twiddle
           @keys_pressed << key if key
           text = event[:char]&.to_s || ascii_for(key) || ""
           @chars << text
-          modifiers = Array(event[:modifiers]).map(&:to_sym)
+          modifiers = modifier_names(event[:modifiers])
           @keystrokes << [key, (modifiers & SHORTCUT_MODIFIERS).empty? ? printable(text) : "", modifiers]
         when :blur then @mouse_down = false; @mouse_released = true; @buttons_down.clear
         end
@@ -100,7 +100,12 @@ module Twiddle
                   end
       return unless character
 
-      Array(@modifiers).map(&:to_sym).include?(:shift) ? character.upcase : character
+      @modifiers.include?(:shift) ? character.upcase : character
+    end
+
+    # RBGL 1.0.2 and older report a hash of bit masks on Wayland instead of names.
+    def modifier_names(modifiers)
+      modifiers.is_a?(Hash) ? [] : Array(modifiers).map(&:to_sym)
     end
   end
 
@@ -489,7 +494,7 @@ module Twiddle
       hovered = hit?(x, y, width, 18)
       mark_hover(id) if hovered
       numeric_label = "#{label}##number"
-      direct_input = @focus == @ids.id(numeric_label) || hovered && @input.mouse_pressed && Array(@input.modifiers).map(&:to_sym).any? { |modifier| %i[control command].include?(modifier) }
+      direct_input = @focus == @ids.id(numeric_label) || hovered && @input.mouse_pressed && @input.modifiers.any? { |modifier| %i[control command].include?(modifier) }
       if direct_input
         return input_number(numeric_label, value, range: range, width: width) { |changed| yield(changed) if block_given? }
       end

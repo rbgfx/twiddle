@@ -251,6 +251,11 @@ RSpec.describe Twiddle do
       expect(type({ key: :c, char: "c" })).to eq("acb")
     end
 
+    it "types on Wayland with an rbgl version that reports modifier masks" do
+      click(5, 5)
+      expect(type({ key: :c, modifiers: { depressed: 0, latched: 0, locked: 0, group: 0 } })).to eq("abc")
+    end
+
     it "types digits from backends that only name their keys" do
       click(5, 5)
       expect(type({ key: :one }, { key: :zero })).to eq("ab10")

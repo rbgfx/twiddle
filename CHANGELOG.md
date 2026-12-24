@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Stop raising `NoMethodError` for key presses on Wayland, whose modifiers RBGL 1.0.2 reports as a hash.
+
 ## [0.2.0] - 2026-12-24
 
 Panels look different from 0.1.2 because labels and spacing are fixed. A `tooltip` belongs to the widget before it now, so check where your program calls it.
