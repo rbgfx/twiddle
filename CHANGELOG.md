@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-24
+
+Panels look different from 0.1.2 because labels and spacing are fixed. A `tooltip` belongs to the widget before it now, so check where your program calls it.
 
 - Add `list_box` to select one of several options from a scrolling list that stays open.
 - Add `tabs` to switch between groups of widgets.
