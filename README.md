@@ -18,7 +18,7 @@ Twiddle renders compact controls into Tessel images and accepts plain event hash
 ## Features
 
 - Buttons, checkboxes, radios, combo boxes, list boxes, sliders, drags, text fields, and color editors.
-- Tabs, progress bars, plots, collapsing headers, tooltips, and scrolling windows.
+- Columns and tables, tabs, progress bars, plots, collapsing headers, tooltips, and scrolling windows.
 - Deterministic widget IDs with duplicate detection in debug mode.
 - Logical coordinates with configurable rendering and input scale.
 - Keyboard text input, mouse events, wheel scrolling, and modifier keys.
@@ -107,10 +107,43 @@ end
 Every widget with a value also accepts a block, and calls it with the new value
 when it changes. The block of a button runs after a click.
 <code>same_line</code>, <code>spacing</code>, <code>separator</code>,
-<code>indent</code>, and <code>unindent</code> arrange the widgets, and
+<code>indent</code>, <code>unindent</code>, and <code>columns</code> arrange the widgets, and
 <code>tooltip(text)</code> explains the widget before it. A label is also the ID
 of its widget. Add a suffix that starts with <code>##</code>, which is not shown,
 to use the same label twice.
+
+### Columns and tables
+
+<code>columns</code> takes the width of each column. A <code>nil</code> width
+gets an equal share of the space that is left in the window, and a number such as
+<code>columns(2)</code> makes equal columns. <code>next_column</code> continues
+in the next column, or starts a new row after the last one. Rows are as high as
+their tallest cell, so this draws a table:
+
+~~~ruby
+Item = Struct.new(:name, :size, :visible)
+items = %w[Cube Sphere Teapot].map { |name| Item.new(name, 1.0, true) }
+
+ui.frame(events: []) do |g|
+  g.window("Objects", width: 360) do
+    g.columns([60, nil, 90]) do
+      items.each do |item|
+        g.label(item.name)
+        g.next_column
+        item.size = g.slider("##size-#{item.name}", item.size, 0.1..4.0)
+        g.next_column
+        item.visible = g.checkbox("show###{item.name}", item.visible)
+        g.next_column
+      end
+    end
+  end
+end
+~~~
+
+A cell can hold several widgets, or <code>columns</code> again. Widgets without
+a <code>width</code> become narrower to fit their column, and what still does not
+fit is cut off. Labels that appear beside a widget need that space too, so hide
+them with <code>##</code> in narrow columns.
 
 ### Combo boxes
 

@@ -680,6 +680,72 @@ RSpec.describe Twiddle do
     expect(buttons.map { |command| command[1, 2] }).to eq([[0, 0], [110, 0], [220, 0], [5, 22], [5, 44]])
   end
 
+  describe "columns" do
+    let(:ui) { Twiddle::Context.new }
+
+    def draw(*events, width: 216, &block)
+      ui.frame(events: events) { |g| g.window("w", x: 0, y: 0, width: width, height: 200, &block) }
+    end
+
+    def texts
+      ui.draw_list.commands.filter_map { |name, value, x, y| [value, x, y] if name == :text }.drop(1)
+    end
+
+    it "places cells in rows below the tallest cell and returns to the margin" do
+      draw do |g|
+        g.columns([40, nil, nil]) do
+          %w[a b c].each { |name| g.label(name); g.label("b2") if name == "b"; g.next_column }
+          g.label("d")
+        end
+        g.label("after")
+      end
+
+      # The two columns without a width share 200 - 40 - 2 * 8 pixels.
+      expect(texts).to eq([["a", 8, 30], ["b", 56, 30], ["b2", 56, 54], ["c", 136, 30], ["d", 8, 78], ["after", 8, 102]])
+    end
+
+    it "fits default widths to the column, so that a slider reaches its maximum" do
+      value = 0.0
+      cells = ->(g) { g.columns([50, 50]) { g.next_column; value = g.slider("##v", value, 0.0..1.0) } }
+      draw({ type: :mouse_press, x: 70, y: 35 }, &cells)
+      draw({ type: :mouse_move, x: 66 + 50, y: 35 }, &cells)
+
+      expect(value).to eq(1.0)
+      expect(texts.map(&:first)).to eq(["1.0"])
+    end
+
+    it "keeps a wide widget from drawing and clicking in the next column" do
+      clicked = []
+      cells = ->(g) { g.columns([50, 50]) { clicked << :wide if g.button("wide", width: 100); g.next_column; clicked << :next if g.button("next", width: 50) } }
+      draw({ type: :mouse_press, x: 70, y: 40 }, &cells)
+      draw({ type: :mouse_release, x: 70, y: 40 }, &cells)
+      image = ui.render(Tessel::Image.new(216, 200))
+
+      expect(clicked).to eq([:next])
+      expect([image[57, 50], image[60, 50]]).to eq([ui.theme[:button], ui.theme[:window]])
+    end
+
+    it "nests, and leaves the window usable after an error" do
+      draw { |g| g.columns(2) { g.next_column; g.columns(2) { g.label("a"); g.next_column; g.label("b") }; g.label("c") } }
+      expect(texts).to eq([["a", 112, 30], ["b", 164, 30], ["c", 112, 54]])
+
+      draw do |g|
+        g.columns(2) { g.next_column; raise "failed" }
+      rescue RuntimeError
+        g.label("after")
+      end
+      expect(texts).to eq([["after", 8, 30]])
+    end
+
+    it "rejects wrong widths and calls outside of columns" do
+      [0, [], [10, 0]].each { |widths| expect { draw { |g| g.columns(widths) {} } }.to raise_error(ArgumentError, /positive widths/) }
+      expect { ui.frame { |g| g.columns(2) {} } }.to raise_error(ArgumentError, /need a window/)
+      expect { draw(&:next_column) }.to raise_error(Twiddle::Error, /next_column/)
+      ui.frame { |g| g.columns([20, 20]) { g.next_column; g.label("a") } }
+      expect(ui.draw_list.commands).to include([:text, "a", 28, 0, ui.theme[:text]])
+    end
+  end
+
   it "scales plots with a small range and skips non-finite values" do
     ui = Twiddle::Context.new
     ui.frame { |g| g.plot_lines("small", [0.0, 0.5, Float::NAN, 0.5, 0.0], width: 40, height: 20) }

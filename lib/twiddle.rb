@@ -165,7 +165,8 @@ module Twiddle
     # Copies between the text fields of one context when the program supplies no clipboard.
     LocalClipboard = Struct.new(:clipboard_text)
     TILE_BYTES = 32 * 4
-    private_constant :LocalClipboard, :TILE_BYTES
+    COLUMN_GAP = 8
+    private_constant :LocalClipboard, :TILE_BYTES, :COLUMN_GAP
 
     attr_reader :input, :draw_list
 
@@ -202,6 +203,7 @@ module Twiddle
       @widget_hovered = false
       @used_ids = {}
       @popup = @popup_rect = @view_height = nil
+      @columns = nil
       @window_order = []
       @window_ranges = []
       @window_interaction_allowed = true
@@ -296,6 +298,8 @@ module Twiddle
       previous_line_x = @line_x
       previous_window = @window
       previous_interaction_clip = @interaction_clip
+      previous_columns = @columns
+      @columns = nil
       @cursor = [state[:x] + 8, state[:y] + 30]
       @cursor[1] -= state[:scroll_y]
       @line_x = @cursor[0]
@@ -320,6 +324,7 @@ module Twiddle
       @last_y = previous_last_y if defined?(previous_last_y)
       @window = previous_window if defined?(previous_window)
       @interaction_clip = previous_interaction_clip if defined?(previous_interaction_clip)
+      @columns = previous_columns if defined?(previous_columns)
     end
 
     def label(value)
@@ -393,11 +398,11 @@ module Twiddle
       selected
     end
 
-    def combo(label, value, options, width: 160)
+    def combo(label, value, options, width: fit(160))
       id = @ids.id("#{label}##combo")
       x, y = @cursor
       original = value
-      toggled = draw_button("#{label}##combo", width, 22, 6) { "#{visible_label(label)}: #{value}" }
+      toggled = draw_button("#{label}##combo", width, 22, 6) { captioned(label, value) }
       4.times { |step| @draw_list.fill_rect(x + width - 14 + step, y + 9 + step, 7 - step * 2, 1, color(:text)) }
       if @popup && @popup[:id] == id
         @popup[:seen] = true
@@ -444,7 +449,7 @@ module Twiddle
     end
     private :draw_options
 
-    def list_box(label, value, options, rows: 6, width: 160)
+    def list_box(label, value, options, rows: 6, width: fit(160))
       raise ArgumentError, "list box rows must be positive" unless rows.positive?
       original = value
       id = @ids.id("#{label}##list")
@@ -479,7 +484,7 @@ module Twiddle
       value = options.first unless options.include?(value)
       hovered = false
       left, top = @cursor
-      right = @window ? @window[:x] + @window[:width] - 8 : Float::INFINITY
+      right = content_right
       cells = options.map do |option|
         width = text_width(visible_label(option)) + 16
         @cursor = [left, @cursor[1] + 24] if @cursor[0] > left && @cursor[0] + width > right
@@ -498,7 +503,7 @@ module Twiddle
       value
     end
 
-    def slider(label, value, range, width: 160)
+    def slider(label, value, range, width: fit(160))
       minimum, maximum = range.begin.to_f, range.end.to_f
       raise ArgumentError, "slider range must increase" unless maximum > minimum
       original = value
@@ -521,7 +526,7 @@ module Twiddle
       end
       value = [[value.to_f, minimum].max, maximum].min
       value = value.round if integer
-      caption = "#{visible_label(label)}: #{value.round(3)}"
+      caption = captioned(label, value.round(3))
       text(caption, x, y)
       @draw_list.fill_rect(x, y + 12, width, 4, color(:slider))
       @draw_list.fill_rect(x, y + 12, ((value - minimum) / (maximum - minimum) * width).round, 4, color(:accent))
@@ -530,7 +535,7 @@ module Twiddle
       value
     end
 
-    def input_number(label, value, range:, step: nil, width: 180)
+    def input_number(label, value, range:, step: nil, width: fit(180))
       original = value
       raise ArgumentError, "numeric input range must increase" unless range.end > range.begin
       raise ArgumentError, "numeric input step must be positive" if step && step.to_f <= 0
@@ -544,7 +549,7 @@ module Twiddle
       parsed
     end
 
-    def drag(label, value, speed: 1.0, range: nil, width: 160)
+    def drag(label, value, speed: 1.0, range: nil, width: fit(160))
       id = @ids.id(label)
       claim_id(id)
       x, y = @cursor
@@ -562,7 +567,7 @@ module Twiddle
       if range
         value = [[value.to_f, range.begin.to_f].max, range.end.to_f].min
       end
-      caption = "#{visible_label(label)}: #{value.round(3)}"
+      caption = captioned(label, value.round(3))
       text(caption, x, y)
       advance(24, [width, text_width(caption)].max)
       yield(value) if block_given? && value != state.fetch(:last_value, value)
@@ -570,7 +575,7 @@ module Twiddle
       value
     end
 
-    def color_edit(label, value, alpha: value.length == 4, width: 160)
+    def color_edit(label, value, alpha: value.length == 4, width: fit(160, 30))
       expected = alpha ? 4 : 3
       raise ArgumentError, "color must have #{expected} channels" unless value.length == expected
       channels = value.dup
@@ -588,7 +593,7 @@ module Twiddle
       channels
     end
 
-    def input_text(label, value, width: 180)
+    def input_text(label, value, width: fit(180))
       id = @ids.id(label)
       claim_id(id)
       x, y = @cursor
@@ -625,7 +630,7 @@ module Twiddle
       state[:value]
     end
 
-    def progress_bar(value, width: 160)
+    def progress_bar(value, width: fit(160))
       value = [[value.to_f, 0].max, 1].min
       x, y = @cursor
       @draw_list.fill_rect(x, y, width, 8, color(:progress_background))
@@ -656,6 +661,48 @@ module Twiddle
       @cursor[0] = x || (@last_x || @cursor[0]) + [(@last_width || 0) + 10, 110].max
     end
 
+    # Places widgets side by side in rows. Pass the number of equal columns, or the width of each one. A nil width takes
+    # an equal share of the space that is left.
+    def columns(widths)
+      widths = Array.new(widths) if widths.is_a?(Integer)
+      raise ArgumentError, "columns need positive widths" if widths.empty? || !widths.all? { |width| width.nil? || width.positive? }
+
+      left, top = @cursor
+      shared = widths.count(nil)
+      free = content_right - left - (widths.length - 1) * COLUMN_GAP - widths.compact.sum
+      raise ArgumentError, "columns without a width need a window" if shared.positive? && free.infinite?
+
+      right = left
+      cells = widths.map do |width|
+        x = right
+        width ||= [(free / shared).floor, 1].max
+        right += width + COLUMN_GAP
+        [x, width]
+      end
+      previous = [@columns, @interaction_clip, @line_x]
+      @columns = { cells: cells, index: 0, top: top, bottom: top, clip: @interaction_clip || [0, 0, 1 << 30, 1 << 30] }
+      enter_column
+      yield self
+    ensure
+      if previous
+        leave_column
+        bottom = @columns[:bottom]
+        @columns, @interaction_clip, @line_x = previous
+        @cursor = [left, top]
+        advance(bottom - top, right - COLUMN_GAP - left)
+      end
+    end
+
+    # Continues in the next column, or below the tallest cell of the row after the last one.
+    def next_column
+      raise Error, "next_column requires columns" unless @columns
+
+      leave_column
+      @columns[:index] = (@columns[:index] + 1) % @columns[:cells].length
+      @columns[:top] = @columns[:bottom] if @columns[:index].zero?
+      enter_column
+    end
+
     def spacing(amount = 8)
       advance(amount)
     end
@@ -670,7 +717,7 @@ module Twiddle
       @line_x -= amount
     end
 
-    def plot_lines(label, values, height: 40, width: 160, minimum: nil, maximum: nil)
+    def plot_lines(label, values, height: 40, width: fit(160), minimum: nil, maximum: nil)
       finite = values.select { |value| value.to_f.finite? }
       return advance_past_caption(label, height + 4, width) if finite.empty?
       x, y = @cursor
@@ -802,6 +849,37 @@ module Twiddle
 
       @focus = @text_fields[(index + @focus_step) % @text_fields.length]
       @text_states[@focus][:cursor] = @text_states[@focus][:value].length
+    end
+
+    def enter_column
+      x, width = @columns[:cells][@columns[:index]]
+      @cursor = [x, @columns[:top]]
+      @line_x = x
+      @last_y = nil
+      _, y, _, height = @columns[:clip]
+      @interaction_clip = intersect_clip(@columns[:clip], [x, y, width, height])
+      @draw_list.push_clip(*@interaction_clip)
+    end
+
+    def leave_column
+      @draw_list.pop_clip
+      @columns[:bottom] = [@columns[:bottom], @cursor[1]].max
+    end
+
+    def content_right
+      return @columns[:cells][@columns[:index]].sum if @columns
+
+      @window ? @window[:x] + @window[:width] - 8 : Float::INFINITY
+    end
+
+    # Narrows the default width of a widget to its column, and leaves room for what the widget draws beside it.
+    def fit(width, beside = 0)
+      @columns ? [[width, content_right - @cursor[0] - beside].min, 1].max : width
+    end
+
+    def captioned(label, value)
+      caption = visible_label(label)
+      caption.empty? ? value.to_s : "#{caption}: #{value}"
     end
 
     def visible_label(label)
