@@ -21,7 +21,7 @@ module Twiddle
     # The left button is 0 on Cocoa and terminals but 1 on X11, Wayland, and the web, so the right button of Cocoa,
     # which is also 1, still clicks. X11 reports wheel steps as buttons 4 to 7.
     CLICK_BUTTONS = [nil, 0, 1].freeze
-    SHORTCUTS = { "a" => :select_all, "c" => :copy, "x" => :cut, "v" => :paste }.freeze
+    SHORTCUTS = { "a" => :select_all, "c" => :copy, "x" => :cut, "v" => :paste, "z" => :undo, "y" => :redo }.freeze
     private_constant :SHORTCUT_MODIFIERS, :DIGIT_NAMES, :CLICK_BUTTONS, :SHORTCUTS
 
     # keystrokes holds [key, text, modifiers, shortcut] in the order the keys were pressed.
@@ -67,8 +67,10 @@ module Twiddle
     def button_down? = @buttons_down.any?
 
     # macOS reports arrow and function keys as characters from U+F700 to U+F8FF.
-    def printable(text)
+    def printable(text, keep = "")
       text.each_char.reject do |character|
+        next if keep.include?(character)
+
         code = character.ord
         code < 32 || code.between?(127, 159) || code.between?(0xF700, 0xF8FF)
       end.join
@@ -142,6 +144,99 @@ module Twiddle
     end
   end
 
+  # The text of one field with its cursor, its selection, and the steps that undo takes back.
+  # The selection lies between the anchor and the cursor.
+  class TextEdit
+    HISTORY = 100
+    private_constant :HISTORY
+
+    attr_reader :value, :cursor
+    # How far the field is scrolled, and where the mouse was pressed.
+    attr_accessor :scroll, :press
+
+    def initialize(value)
+      @value = value
+      @cursor = value.length
+      @scroll = 0
+      @anchor = @step = nil
+      @past = []
+      @future = []
+    end
+
+    # Takes over the text of the program while the field has no focus.
+    def load(value)
+      unless value == @value
+        @value = value
+        @past.clear
+        @future.clear
+      end
+      @anchor = @step = nil
+      @cursor = [@cursor, value.length].min
+    end
+
+    def selection = [@anchor || @cursor, @cursor].minmax
+    def selected? = !@anchor.nil? && @anchor != @cursor
+    def selected_text = @value[Range.new(*selection, true)]
+
+    def select(anchor, cursor)
+      @step = nil
+      @anchor = anchor&.clamp(0, @value.length)
+      @cursor = cursor.clamp(0, @value.length)
+    end
+
+    def move(position, extend: false) = select(extend ? @anchor || @cursor : nil, position)
+    def select_all = select(0, @value.length)
+
+    # Typing one word is one step. So is deleting several characters in a row.
+    def insert(text)
+      first, = selection
+      next_word = text.match?(/\A\S/) && first.positive? && @value[first - 1].match?(/\s/)
+      @step = nil if selected? || next_word
+      replace(*selection, text, :insert)
+    end
+
+    def paste(text)
+      @step = nil
+      replace(*selection, text, nil)
+    end
+
+    # Deletes the selection, or else the character before (-1) or after (0) the cursor.
+    def delete(offset)
+      return paste("") if selected?
+
+      first = @cursor + offset
+      replace(first, first + 1, "", :delete) if first.between?(0, @value.length - 1)
+    end
+
+    def undo = travel(@past, @future)
+    def redo = travel(@future, @past)
+
+    private
+
+    def replace(first, last, text, step)
+      return if first == last && text.empty?
+
+      unless step && step == @step
+        @past << [@value, @anchor, @cursor]
+        @past.shift if @past.length > HISTORY
+      end
+      @future.clear
+      @value = @value[0, first] + text + @value[last..]
+      @cursor = first + text.length
+      @anchor = nil
+      @step = step
+    end
+
+    def travel(from, to)
+      return if from.empty?
+
+      to << [@value, @anchor, @cursor]
+      @value, @anchor, @cursor = from.pop
+      @step = nil
+    end
+  end
+  private_constant :TextEdit
+
   class DrawList
     attr_reader :commands
 
@@ -189,7 +284,7 @@ module Twiddle
       @wants_keyboard = false
       @mouse_owner = nil
       @loose_widgets = []
-      @text_states = {}
+      @text_edits = {}
       @drag_states = {}
       @headers = {}
       @list_scrolls = {}
@@ -598,36 +693,41 @@ module Twiddle
       claim_id(id)
       x, y = @cursor
       original = value.to_s
-      state = (@text_states[id] ||= { value: original, cursor: original.length, scroll: 0 })
-      state.update(value: original, selected: false) unless @focus == id
-      state[:cursor] = [state[:cursor], state[:value].length].min
+      edit = (@text_edits[id] ||= TextEdit.new(original))
+      edit.load(original) unless @focus == id
       @text_fields << id
       hovered = hit?(x, y, width, 22)
       mark_hover(id) if hovered
       if hovered && @input.mouse_pressed
-        @focus = id
-        state[:selected] = false
-        state[:cursor] = @previous_focus == id ? cursor_at(state, @input.x - x - 4) : state[:value].length
+        @focus = @active = id
+        edit.press = column_at(edit.value, @input.x - x - 4 + edit.scroll)
+        edit.move(@previous_focus == id ? edit.press : edit.value.length)
+      elsif @focus == id && @active == id
+        column = column_at(edit.value, @input.x - x - 4 + edit.scroll)
+        edit.select(edit.press, column) if column != edit.press || edit.selected?
       end
       if @focus == id
         @wants_keyboard = true
         @input.keystrokes.each do |key, text, modifiers, shortcut|
-          edit_text(state, key, text, modifiers, shortcut)
+          edit_text(edit, key, text, modifiers.include?(:shift), shortcut)
           break unless @focus == id && @focus_step.nil?
         end
       end
-      cursor_x = text_width(state[:value][0, state[:cursor]])
-      state[:scroll] = @focus == id ? [[state[:scroll], cursor_x - (width - 8)].max, cursor_x].min : 0
+      cursor_x = text_width(edit.value[0, edit.cursor])
+      edit.scroll = @focus == id ? [[edit.scroll, cursor_x - (width - 8)].max, cursor_x].min : 0
+      left = x + 4 - edit.scroll
       @draw_list.fill_rect(x, y, width, 22, color(:input))
       @draw_list.push_clip(x, y, width, 22)
-      @draw_list.fill_rect(x + 4 - state[:scroll], y + 3, text_width(state[:value]), 16, color(:button_hover)) if state[:selected]
-      text(state[:value], x + 4 - state[:scroll], y + 5)
-      cursor_x += x + 4 - state[:scroll]
-      @draw_list.line(cursor_x, y + 4, cursor_x, y + 19, color(:text)) if @focus == id
+      if edit.selected?
+        first, last = edit.selection.map { |position| text_width(edit.value[0, position]) }
+        @draw_list.fill_rect(left + first, y + 3, last - first, 16, color(:button_hover))
+      end
+      text(edit.value, left, y + 5)
+      @draw_list.line(left + cursor_x, y + 4, left + cursor_x, y + 19, color(:text)) if @focus == id
       @draw_list.pop_clip
       advance_past_caption(label, 26, width)
-      yield(state[:value]) if block_given? && state[:value] != original
-      state[:value]
+      yield(edit.value) if block_given? && edit.value != original
+      edit.value
     end
 
     def progress_bar(value, width: fit(160))
@@ -804,51 +904,52 @@ module Twiddle
       @draw_list.text(value.to_s, x, y, color(:text))
     end
 
-    # Copy and cut take the whole field, which holds one short value. Select all lets the next text replace it.
-    def edit_text(state, key, text, modifiers, shortcut)
-      value, cursor, selected = state.values_at(:value, :cursor, :selected)
+    # Without a selection, copy and cut take the whole field, which holds one short value.
+    def edit_text(edit, key, text, extend, shortcut)
       case shortcut
-      when :select_all then return state[:selected] = true
+      when :select_all then return edit.select_all
+      when :undo then return extend ? edit.redo : edit.undo
+      when :redo then return edit.redo
       when :copy, :cut
-        @clipboard.clipboard_text = value unless value.empty?
-        state.update(value: "", cursor: 0, selected: false) if shortcut == :cut
+        edit.select_all unless shortcut == :copy || edit.selected?
+        copied = edit.selected? ? edit.selected_text : edit.value
+        @clipboard.clipboard_text = copied unless copied.empty?
+        edit.paste("") if shortcut == :cut
         return
-      when :paste then text = @input.printable(@clipboard.clipboard_text.to_s.scrub(""))
+      when :paste
+        pasted = @input.printable(@clipboard.clipboard_text.to_s.scrub(""))
+        return pasted.empty? ? nil : edit.paste(pasted)
       end
+      edit.move(edit.cursor) if %i[enter escape tab].include?(key)
+      first, last = edit.selection
+      stepping = extend || !edit.selected?
       case key
-      when :left then cursor = selected ? 0 : [cursor - 1, 0].max
-      when :right then cursor = selected ? value.length : [cursor + 1, value.length].min
-      when :home then cursor = 0
-      when :end then cursor = value.length
-      when :backspace, :delete
-        first = key == :backspace ? cursor - 1 : cursor
-        if selected
-          value, cursor = "", 0
-        elsif first.between?(0, value.length - 1)
-          value = value[0, first] + value[first + 1..]
-          cursor = first
-        end
+      when :left then edit.move(stepping ? edit.cursor - 1 : first, extend: extend)
+      when :right then edit.move(stepping ? edit.cursor + 1 : last, extend: extend)
+      when :home then edit.move(0, extend: extend)
+      when :end then edit.move(edit.value.length, extend: extend)
+      when :backspace then edit.delete(-1)
+      when :delete then edit.delete(0)
       when :enter, :escape then @focus = nil
-      when :tab then @focus_step = modifiers.include?(:shift) ? -1 : 1
-      else
-        return if text.empty?
-
-        value, cursor = "", 0 if selected
-        value = value[0, cursor] + text + value[cursor..]
-        cursor += text.length
+      when :tab then @focus_step = extend ? -1 : 1
+      else edit.insert(text) unless text.empty?
       end
-      state.update(value: value, cursor: cursor, selected: false)
     end
 
-    def cursor_at(state, offset)
-      (0..state[:value].length).min_by { |length| (text_width(state[:value][0, length]) - state[:scroll] - offset).abs }
+    # Returns the position between two characters that is nearest to this distance from the start of the text.
+    def column_at(text, offset)
+      after = (0..text.length).bsearch { |length| text_width(text[0, length]) >= offset } || text.length
+      return after if after.zero? || text_width(text[0, after]) - offset < offset - text_width(text[0, after - 1])
+
+      after - 1
     end
 
     def move_focus
       index = @text_fields.index(@focus) or return
 
       @focus = @text_fields[(index + @focus_step) % @text_fields.length]
-      @text_states[@focus][:cursor] = @text_states[@focus][:value].length
+      edit = @text_edits[@focus]
+      edit.move(edit.value.length)
     end
 
     def enter_column

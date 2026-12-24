@@ -327,6 +327,86 @@ RSpec.describe Twiddle do
       expect(text).to eq("")
     end
 
+    it "selects a part of the text with Shift and replaces, copies, or deletes it" do
+      extend = ->(key) { { key: key, modifiers: [:shift] } }
+      texts["a"] = "one two"
+      click(5, 5)
+      type(extend.(:left), extend.(:left), extend.(:left))
+      selection = ui.draw_list.commands.find { |command| command.first == :fill_rect && command[5] == ui.theme[:button_hover] }
+      expect([selection[1], selection[3]]).to eq([4 + Glyphic.default.text_width("one "), Glyphic.default.text_width("two")])
+
+      expect(type(shortcut(:c), { char: "2" }, shortcut(:v))).to eq("one 2two")
+      expect(type(extend.(:home), extend.(:right), { key: :delete })).to eq("o")
+      expect(type({ char: "abc" }, extend.(:left), extend.(:left), { key: :left }, { char: "1" })).to eq("oa1bc")
+      expect(type(extend.(:end), { key: :right }, { char: "2" }, extend.(:left), shortcut(:x), shortcut(:v), shortcut(:v))).to eq("oa1bc22")
+    end
+
+    it "selects the text that the mouse is dragged over" do
+      texts["a"] = "MMMMMM"
+      width = Glyphic.default.text_width("M")
+      drag = lambda do |*events|
+        events.each { |type, column| ui.frame(events: [{ type: type, x: 4 + column * width, y: 5 }]) { |g| fields(g, 180) } }
+      end
+      drag.([:mouse_press, 1], [:mouse_release, 1])
+      expect(type({ char: "x" }, { key: :backspace })).to eq("MMMMMM")
+      expect(type({ char: "!" })).to eq("MMMMMM!")
+
+      drag.([:mouse_press, 1], [:mouse_move, 90], [:mouse_move, 3], [:mouse_release, 3], [:mouse_move, 5])
+      expect(type({ char: "-" })).to eq("M-MMM!")
+      drag.([:mouse_press, 4], [:mouse_move, -50], [:mouse_release, -50])
+      expect(type(shortcut(:x))).to eq("M!")
+      selected = -> { ui.draw_list.commands.any? { |command| command[0] == :fill_rect && command[5] == ui.theme[:button_hover] } }
+      drag.([:mouse_press, 1], [:mouse_move, 0], [:mouse_release, 0])
+      expect(selected.call).to be(true)
+      type({ key: :enter })
+      expect(selected.call).to be(false)
+      drag.([:mouse_press, 1], [:mouse_release, 1])
+      drag.([:mouse_press, 1], [:mouse_move, 2], [:mouse_move, 1], [:mouse_release, 1])
+      expect(type({ char: "y" })).to eq("My!")
+    end
+
+    it "survives a drag that continues after the text became shorter" do
+      ui.frame(events: [{ type: :mouse_press, x: 5, y: 5 }]) { |g| fields(g, 180) }
+      ui.frame(events: [{ type: :mouse_press, x: 100, y: 5 }]) { |g| fields(g, 180) }
+      type({ key: :backspace }, { key: :backspace })
+      ui.frame(events: [{ type: :mouse_move, x: 5, y: 5 }]) { |g| fields(g, 180) }
+      expect(type({ char: "c" })).to eq("c")
+    end
+
+    it "keeps the selection when the clipboard has no text" do
+      click(5, 5)
+      expect(type(shortcut(:a), shortcut(:v), shortcut(:c), { key: :right }, shortcut(:v))).to eq("abab")
+    end
+
+    it "takes back typing by words, and pastes, cuts, and deletions one by one" do
+      click(5, 5)
+      type({ key: :a, modifiers: [:command] }, { char: "o" }, { char: "n" })
+      type({ char: "e" }, { char: " " }, { char: "t" }, { char: "w" }, { char: "o" })
+      type({ key: :backspace }, { key: :backspace }, shortcut(:x), shortcut(:v), shortcut(:v))
+      steps = [texts["a"], *Array.new(7) { type(shortcut(:z)) }]
+      expect(steps).to eq(["one tone t", "one t", "", "one t", "one two", "one ", "ab", "ab"])
+
+      expect(type({ char: "x" })).to eq("x")
+      type(shortcut(:z))
+      expect(type({ key: :right }, { char: "c" }, shortcut(:z), { key: :z, modifiers: %i[control shift] })).to eq("abc")
+      type(shortcut(:z), shortcut(:z), shortcut(:y))
+      expect(texts["a"]).to eq("abc")
+      type({ key: :left }, { char: "1" }, { key: :left }, { char: "2" })
+      expect([type(shortcut(:z)), type(shortcut(:z))]).to eq(%w[ab1c abc])
+    end
+
+    it "keeps the steps of a field until the program changes its text" do
+      click(5, 5)
+      type({ char: "c" }, { key: :tab })
+      type({ key: :tab })
+      expect(type(shortcut(:z))).to eq("ab")
+      type(shortcut(:y), { key: :enter })
+      texts["a"] = "new"
+      type
+      click(5, 5)
+      expect(type(shortcut(:z), shortcut(:y))).to eq("new")
+    end
+
     it "places the cursor where a focused field is clicked" do
       click(5, 5)
       click(5, 5)

@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Take back and repeat changes in text fields with Command or Control and Z, Shift-Z, or Y.
+- Select a part of the text by dragging, or with Shift and Left, Right, Home, or End. Copy and cut take the selection, and the whole field without one.
+
 ## [0.3.0] - 2026-12-24
 
 - Copy, cut, paste, and select the text of a field with Command or Control and C, X, V, or A. `Twiddle::RBGL.attach` uses the clipboard of the window, and `Context.new(clipboard:)` accepts your own.
