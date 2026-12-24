@@ -120,8 +120,12 @@ module Twiddle
   end
 
   class IdStack
+    KNOWN_IDS = 20_000
+    private_constant :KNOWN_IDS
+
     def initialize
       @stack = [0xcbf29ce484222325]
+      @known = {}
     end
 
     def push(value)
@@ -133,8 +137,14 @@ module Twiddle
       @stack.pop
     end
 
+    # The same labels come back in every frame, and the hash of each one allocates many large integers.
     def id(label)
-      hash(@stack.last, label.to_s)
+      label = label.to_s
+      ids = (@known[@stack.last] ||= {})
+      ids[label] ||= begin
+        @known = { @stack.last => ids.clear } if @known.sum { |_, labels| labels.length } >= KNOWN_IDS
+        hash(@stack.last, label)
+      end
     end
 
     private
@@ -250,20 +260,43 @@ module Twiddle
   class DrawList
     attr_reader :commands
 
-    def initialize
+    def initialize(line_height = 0)
+      @line_height = line_height
       clear
     end
 
     def clear
       @commands = []
+      @rows = []
     end
 
-    def fill_rect(x, y, width, height, color) = @commands << [:fill_rect, x, y, width, height, color]
-    def rect(x, y, width, height, color) = @commands << [:rect, x, y, width, height, color]
-    def line(x1, y1, x2, y2, color) = @commands << [:line, x1, y1, x2, y2, color]
-    def text(value, x, y, color) = @commands << [:text, value, x, y, color]
-    def push_clip(x, y, width, height) = @commands << [:push_clip, x, y, width, height]
-    def pop_clip = @commands << [:pop_clip]
+    def fill_rect(x, y, width, height, color) = add([:fill_rect, x, y, width, height, color], y, y + height)
+    def rect(x, y, width, height, color) = add([:rect, x, y, width, height, color], y, y + height)
+    def line(x1, y1, x2, y2, color) = add([:line, x1, y1, x2, y2, color], *[y1, y2].minmax)
+
+    # Glyphs can extend past their line, so allow one line height on each side.
+    def text(value, x, y, color)
+      add([:text, value, x, y, color], y - @line_height, y + (value.count("\n") + 2) * @line_height)
+    end
+
+    def push_clip(x, y, width, height)
+      top, bottom = @rows.last
+      @rows << [[y, top || y].max, [y + height, bottom || y + height].min]
+      @commands << [:push_clip, x, y, width, height]
+    end
+
+    def pop_clip
+      @rows.pop
+      @commands << [:pop_clip]
+    end
+
+    private
+
+    # Leaves out what lies above or below the clip, which is most of a long list in a scrolling window.
+    def add(command, top, bottom)
+      first, last = @rows.last
+      @commands << command unless first && (bottom < first - 1 || top > last + 1)
+    end
   end
 
   class Context
@@ -285,8 +318,8 @@ module Twiddle
       set_theme(theme)
       @input = Input.new
       @ids = IdStack.new
-      @draw_list = DrawList.new
-      @overlay = DrawList.new
+      @draw_list = DrawList.new(@font.line_height)
+      @overlay = DrawList.new(@font.line_height)
       @text_layers = {}
       @windows = {}
       @cursor = [0, 0]

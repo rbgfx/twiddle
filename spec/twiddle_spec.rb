@@ -1321,4 +1321,16 @@ RSpec.describe Twiddle do
     end
     expect(value).to eq(8.0)
   end
+
+  it "leaves out what a scrolled window hides, but not what it cuts off" do
+    ui = Twiddle::Context.new
+    texts = lambda do |*events|
+      ui.frame(events: events) { |g| g.window("list", x: 0, y: 0, width: 200, height: 122) { 500.times { |row| g.label("row #{row}") } } }
+      ui.draw_list.commands.filter_map { |name, value| value if name == :text } - ["list"]
+    end
+
+    expect(texts.call).to start_with("row 0", "row 1", "row 2", "row 3").and(satisfy { |rows| rows.length < 8 })
+    texts.call({ type: :mouse_move, x: 20, y: 60 }, { type: :scroll, dy: -120 })
+    expect(texts.call).to include(*(100..103).map { |row| "row #{row}" }).and(satisfy { |rows| rows.length < 8 })
+  end
 end

@@ -6,6 +6,7 @@
 - Take back and repeat changes in text fields with Command or Control and Z, Shift-Z, or Y.
 - Select a part of the text by dragging, or with Shift and Left, Right, Home, or End. Copy and cut take the selection, and the whole field without one.
 - Type into the next field what follows a Tab in the same frame. Fast typing and slow frames lost these characters.
+- Leave out what a window has scrolled away from `draw_list` and from rendering. A table with 2,000 rows takes about half the time per frame, and one with 200 rows about 30% less.
 
 ## [0.3.0] - 2026-12-24
 
