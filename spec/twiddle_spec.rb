@@ -413,6 +413,17 @@ RSpec.describe Twiddle do
       expect(type({ char: "x" })).to eq("xab")
     end
 
+    it "types into the next field what follows a Tab in the same frame" do
+      click(5, 5)
+      type({ char: "x" }, { key: :tab, char: "\t" }, { char: "y" }, { char: "z" }, { key: :tab, char: "\t" }, { char: "w" })
+      type
+      type
+      expect(texts).to eq("a" => "abxw", "b" => "yz")
+      type({ key: :enter }, { char: "q" })
+      click(5, 5)
+      expect(type).to eq("abxw")
+    end
+
     it "moves between fields with Tab and leaves them with Enter" do
       click(5, 5)
       type({ key: :tab, char: "\t" })

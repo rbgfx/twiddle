@@ -25,6 +25,7 @@ module Twiddle
     private_constant :SHORTCUT_MODIFIERS, :DIGIT_NAMES, :CLICK_BUTTONS, :SHORTCUTS
 
     # keystrokes holds [key, text, modifiers, shortcut] in the order the keys were pressed.
+    # Those after a Tab stay for the next frame, which knows the field that they belong to.
     attr_reader :x, :y, :scroll_x, :scroll_y, :chars, :modifiers, :keys_pressed, :keystrokes
     attr_accessor :mouse_down, :mouse_pressed, :mouse_released
 
@@ -37,7 +38,6 @@ module Twiddle
       @scroll_x = @scroll_y = 0
       @chars = +""
       @keys_pressed = []
-      @keystrokes = []
       events.each do |event|
         @modifiers = modifier_names(event[:modifiers]) if event.key?(:modifiers)
         case event[:type].to_sym
@@ -352,7 +352,7 @@ module Twiddle
       reorder_windows
       @mouse_owner ||= @popup_rect || mouse_over_ui? ? :ui : :program if events.any? { |event| event[:type].to_sym == :mouse_press }
       @draw_list.commands.concat(@overlay.commands)
-      move_focus if @focus_step
+      @focus_step ? move_focus : @input.keystrokes.clear
       @active = nil if @input.mouse_released
       @window_drag = nil if @input.mouse_released
       @hover_id = @hover_since = nil unless @hot == @hover_id
@@ -730,7 +730,7 @@ module Twiddle
       end
       if @focus == id
         @wants_keyboard = true
-        @input.keystrokes.each do |key, text, modifiers, shortcut|
+        while (key, text, modifiers, shortcut = @input.keystrokes.shift)
           edit_text(edit, key, text, modifiers.include?(:shift), shortcut, height / line_height)
           break unless @focus == id && @focus_step.nil?
         end
