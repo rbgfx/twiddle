@@ -272,6 +272,7 @@ module Twiddle
 
     def fill_rect(x, y, width, height, color) = add([:fill_rect, x, y, width, height, color], y, y + height)
     def rect(x, y, width, height, color) = add([:rect, x, y, width, height, color], y, y + height)
+    def image(source, x, y, width, height) = add([:image, source, x, y, width, height], y, y + height)
     def line(x1, y1, x2, y2, color) = add([:line, x1, y1, x2, y2, color], *[y1, y2].minmax)
 
     # Glyphs can extend past their line, so allow one line height on each side.
@@ -799,6 +800,21 @@ module Twiddle
       advance(16, width)
     end
 
+    # Draws a Tessel::Image, no wider than its window. A width or height alone keeps the proportions.
+    def image(source, width: nil, height: nil)
+      raise TypeError, "image needs a Tessel::Image, got #{source.class}" unless source.is_a?(Tessel::Image)
+      raise ArgumentError, "width and height must be positive" unless [width, height].compact.all?(&:positive?)
+      return if source.width.zero? || source.height.zero?
+
+      ratio = source.width.fdiv(source.height)
+      width ||= height ? height * ratio : [[source.width, content_right - @cursor[0]].min, 1].max
+      height ||= width / ratio
+      width, height = [width, height].map { |size| [size.round, 1].max }
+      @draw_list.image(source, *@cursor, width, height)
+      advance(height + 8, width)
+      nil
+    end
+
     def separator
       x, y = @cursor
       @draw_list.line(x, y, x + 200, y, color(:separator))
@@ -940,6 +956,9 @@ module Twiddle
             if twice >= dy then error += dy; x1 += sx end
             if twice <= dx then error += dx; y1 += sy end
           end
+        when :image
+          source, *rectangle = command[1..]
+          draw_image(image, source, rectangle.map(&:round), clip)
         when :text
           draw_text(image, command[1], command[2], command[3], command[4], clip)
         when :push_clip
@@ -1181,6 +1200,15 @@ module Twiddle
 
     def text_width(value)
       @font.measure(value.to_s).first
+    end
+
+    def draw_image(image, source, rectangle, clip)
+      left, top, width, height = clipped(rectangle, clip)
+      return unless left
+
+      x, y, full_width, full_height = rectangle
+      source = source.scale_nearest(full_width, full_height) unless source.width == full_width && source.height == full_height
+      image.blit(source, left, top, sx: left - x, sy: top - y, w: width, h: height, blend: :alpha)
     end
 
     def fill(image, x, y, width, height, color, clip)

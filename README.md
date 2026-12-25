@@ -103,6 +103,7 @@ end
 | <code>combo</code>, <code>list_box</code>, <code>tabs</code> <code>(label, value, options)</code> | the selected option |
 | <code>collapsing_header(label)</code> | <code>true</code> while open; the block draws its widgets |
 | <code>label(text)</code>, <code>progress_bar(value)</code>, <code>plot_lines(label, values)</code> | no value to keep; <code>progress_bar</code> takes 0 to 1 |
+| <code>image(source, width: nil, height: nil)</code> | no value to keep; draws a <code>Tessel::Image</code>, no wider than its window |
 
 Every widget with a value also accepts a block, and calls it with the new value
 when it changes. The block of a button runs after a click.

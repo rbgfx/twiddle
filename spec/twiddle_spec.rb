@@ -968,6 +968,30 @@ RSpec.describe Twiddle do
     end.to raise_error(ArgumentError, "mine")
   end
 
+  it "draws images in their proportions, inside of the window, and with transparent parts" do
+    source = Tessel::Image.new(20, 10, fill: [200, 0, 0, 255])
+    source.fill_rect(10, 0, 10, 10, [0, 0, 0, 0])
+    panel = lambda do |options|
+      ui = Twiddle::Context.new
+      ui.frame { |g| g.window("w", x: 0, y: 0, width: 60, height: 60) { g.image(source, **options); g.label("below") } }
+      Tessel::Image.new(100, 100).tap { |canvas| ui.render(canvas) }
+    end
+    red = lambda do |canvas|
+      places = (0...10_000).select { |index| canvas[index % 100, index / 100] == [200, 0, 0, 255] }
+      places.empty? ? nil : [places.map { |index| index % 100 }.minmax, places.map { |index| index / 100 }.minmax].map { |first, last| last - first + 1 }
+    end
+
+    expect(red.call(panel.call({}))).to eq([10, 10])
+    expect(red.call(panel.call({ width: 40 }))).to eq([20, 20])
+    expect(red.call(panel.call({ height: 5 }))).to eq([5, 5])
+    expect(red.call(panel.call({ width: 40, height: 200 })).last).to be < 60
+    source = Tessel::Image.new(400, 10, fill: [200, 0, 0, 255])
+    expect(red.call(panel.call({}))).to eq([44, 1])
+    expect { panel.call({ width: 0 }) }.to raise_error(ArgumentError, /positive/)
+    source = "photo.png"
+    expect { panel.call({}) }.to raise_error(TypeError, /Tessel::Image, got String/)
+  end
+
   it "draws every window, not only the first" do
     ui = Twiddle::Context.new
     ui.frame do |g|
