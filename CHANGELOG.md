@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Open dialogs with `window("Delete?", modal: true)`. A modal window opens in the center of the image and shades everything behind it, which ignores the mouse and the keyboard until the window is gone.
+
 ## [0.4.0] - 2026-12-25
 
 - Resize windows by dragging their bottom right corner, and show the scroll position when a window has more content than room. Nothing showed that a window continues below its edge. Update image snapshots of your panels.

@@ -12,7 +12,7 @@ module Twiddle
     button: [62, 70, 90, 255], button_hover: [78, 92, 120, 255], slider: [90, 96, 110, 255],
     accent: [100, 180, 240, 255], input: [24, 28, 38, 255], progress: [90, 180, 120, 255],
     separator: [100, 105, 120, 255], tooltip: [20, 24, 32, 245], plot: [120, 200, 240, 255],
-    progress_background: [60, 64, 75, 255]
+    progress_background: [60, 64, 75, 255], shade: [0, 0, 0, 130]
   }.transform_values(&:freeze).freeze
 
   class Input
@@ -349,6 +349,8 @@ module Twiddle
       @window_order = []
       @window_ranges = []
       @window_interaction_allowed = true
+      @modal = @drawn_modal = nil
+      @blocked = false
       @disabled = false
     end
 
@@ -382,6 +384,7 @@ module Twiddle
       @last_y = nil
       @used_ids.clear
       @window_ranges.clear
+      block_all_but(@drawn_modal)
       @popup_rect = @popup && @popup[:rect]
       @popup[:seen] = false if @popup
       yield self
@@ -393,16 +396,32 @@ module Twiddle
       @active = nil if @input.mouse_released
       @window_drag = nil if @input.mouse_released
       @hover_id = @hover_since = nil unless @hot == @hover_id
+      @wants_keyboard ||= !@drawn_modal.nil?
       self
     end
 
-    def window(title, x: 10, y: 10, width: 240, height: 200)
+    # From the next frame on, everything outside of a modal window ignores the mouse and the keyboard.
+    def block_all_but(modal)
+      @popup = @focus = @active = @window_drag = nil if modal && !modal.equal?(@modal)
+      @modal = modal
+      @blocked = !modal.nil?
+      @drawn_modal = nil
+    end
+    private :block_all_but
+
+    # A modal window stays in front of all others, which do not react while it is drawn. It opens in the center.
+    def window(title, x: nil, y: nil, width: 240, height: 200, modal: false)
+      x ||= modal && @view_width ? [((@view_width - width) / 2).floor, 0].max : 10
+      y ||= modal && @view_height ? [((@view_height - height) / 2).floor, 0].max : 10
       state = (@windows[title] ||= { title: title, x: x, y: y, width: width, height: height, cursor: 0, scroll_y: 0, content_height: 0 })
       @window_order << state unless @window_order.include?(state)
+      @drawn_modal = state if modal
+      previous_blocked = @blocked
+      @blocked = false if state.equal?(@modal)
       command_start = @draw_list.commands.length
-      covered = over_popup?
+      covered = over_popup? || @blocked
       title_hit = point_in_rect?(@input.x, @input.y, [state[:x], state[:y], state[:width], 22])
-      collapse_hit = point_in_rect?(@input.x, @input.y, [state[:x] + state[:width] - 18, state[:y], 18, 22])
+      collapse_hit = !modal && point_in_rect?(@input.x, @input.y, [state[:x] + state[:width] - 18, state[:y], 18, 22])
       if @window_drag == state && (@input.mouse_down || @input.mouse_released)
         horizontal, vertical = @input.x - state[:drag_offset_x], @input.y - state[:drag_offset_y]
         if state[:resizing]
@@ -413,7 +432,8 @@ module Twiddle
       end
       grip = [state[:x] + state[:width] - GRIP, state[:y] + state[:height] - GRIP, GRIP, GRIP]
       grip_hit = !state[:collapsed] && point_in_rect?(@input.x, @input.y, grip)
-      top_at_point = @window_order.reverse.find do |candidate|
+      top_at_point = state if state.equal?(@modal)
+      top_at_point ||= @window_order.reverse.find do |candidate|
         point_in_rect?(@input.x, @input.y, [candidate[:x], candidate[:y], candidate[:width], visible_height(candidate)])
       end
       if @input.mouse_pressed && !covered && top_at_point.equal?(state)
@@ -439,10 +459,11 @@ module Twiddle
         state[:scroll_y] = [[state[:scroll_y] - @input.scroll_y * 20, 0].max, max_scroll].min
       end
       @window_interaction_allowed &&= !grip_hit
+      @draw_list.fill_rect(0, 0, @view_width, @view_height, color(:shade)) if modal && @view_width
       @draw_list.fill_rect(state[:x], state[:y], state[:width], visible_height(state), color(:window))
       @draw_list.fill_rect(state[:x], state[:y], state[:width], 22, color(:title))
       text(visible_label(title), state[:x] + 8, state[:y] + 5)
-      @draw_list.fill_rect(state[:x] + state[:width] - 14, state[:y] + 10, 7, 1, color(:text))
+      @draw_list.fill_rect(state[:x] + state[:width] - 14, state[:y] + 10, 7, 1, color(:text)) unless modal
       @draw_list.fill_rect(state[:x] + state[:width] - 11, state[:y] + 7, 1, 7, color(:text)) if state[:collapsed]
       previous = @cursor
       previous_last_y = @last_y
@@ -471,6 +492,7 @@ module Twiddle
       if command_start
         @window_ranges << [state, @draw_list.commands.slice!(command_start, @draw_list.commands.length - command_start)]
       end
+      @blocked = previous_blocked if defined?(previous_blocked) && !previous_blocked.nil?
       @window_interaction_allowed = previous_window_interaction if defined?(previous_window_interaction)
       @cursor = previous if previous
       @line_x = previous_line_x if defined?(previous_line_x)
@@ -832,7 +854,7 @@ module Twiddle
       edit = (@text_edits[id] ||= TextEdit.new(original))
       edit.load(original) unless @focus == id
       edit.wrap = wrap
-      @text_fields << id unless @disabled
+      @text_fields << id unless @disabled || @blocked
       hovered = hit?(x, y, width, height)
       mark_hover(id) if hovered
       if hovered && @input.mouse_pressed
@@ -1373,7 +1395,7 @@ module Twiddle
     def mouse_over_ui? = !@active.nil? || over_ui?(@input.x, @input.y)
 
     def over_ui?(x, y)
-      return true if @popup
+      return true if @popup || @drawn_modal
 
       @window_order.any? { |state| point_in_rect?(x, y, [state[:x], state[:y], state[:width], visible_height(state)]) } ||
         @loose_widgets.any? { |rectangle| point_in_rect?(x, y, rectangle) }
@@ -1381,11 +1403,12 @@ module Twiddle
 
     def hit?(x, y, width, height)
       @loose_widgets << [x, y, width, height] unless @window
-      !@disabled && !over_popup? && @window_interaction_allowed && @input.x >= x && @input.x < x + width && @input.y >= y && @input.y < y + height && point_in_rect?(@input.x, @input.y, @interaction_clip)
+      !@disabled && !@blocked && !over_popup? && @window_interaction_allowed && @input.x >= x && @input.x < x + width && @input.y >= y && @input.y < y + height && point_in_rect?(@input.x, @input.y, @interaction_clip)
     end
 
     def reorder_windows
       @window_order.select! { |state| @window_ranges.any? { |owner, _| owner.equal?(state) } }
+      @window_order.push(@window_order.delete(@drawn_modal)) if @drawn_modal
       @window_order.each do |state|
         @window_ranges.each { |owner, commands| @draw_list.commands.concat(commands) if owner.equal?(state) }
       end

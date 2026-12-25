@@ -137,6 +137,28 @@ ui.frame(events: []) do |g|
 end
 ~~~
 
+### Dialogs
+
+A window with <code>modal: true</code> stays in front of all others and shades
+them. They ignore the mouse and the keyboard, and so should your program, because
+<code>wants_mouse?</code> and <code>wants_keyboard?</code> are true. The window
+opens in the center of the image. Draw it for as long as the question is open:
+
+~~~ruby
+asking = false
+
+ui.frame(events: []) do |g|
+  g.window("Scene") { asking = true if g.button("delete") }
+  if asking
+    g.window("Delete the scene?", width: 230, height: 70, modal: true) do
+      asking = false if g.button("cancel")
+      g.same_line
+      g.button("delete") { asking = false }
+    end
+  end
+end
+~~~
+
 ### Columns and tables
 
 <code>columns</code> takes the width of each column. A <code>nil</code> width

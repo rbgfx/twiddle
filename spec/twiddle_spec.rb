@@ -1473,6 +1473,96 @@ RSpec.describe Twiddle do
     expect(typed.(10, "7", range: 0..100, step: 5)).to eql(5)
   end
 
+  describe "modal window" do
+    let(:ui) { Twiddle::Context.new }
+    let(:clicked) { [] }
+    let(:state) { { asking: true, name: "" } }
+
+    def draw(*events)
+      ui.frame(events: events) do |g|
+        g.button("loose", width: 60) { clicked << :loose }
+        g.window("Back", x: 0, y: 30, width: 300, height: 160) do
+          g.button("behind", width: 280, height: 120) { clicked << :behind }
+          state[:name] = g.input_text("##name", state[:name])
+        end
+        if state[:asking]
+          g.window("Sure?", width: 120, height: 60, modal: true) do
+            g.button("yes", width: 60) do
+              clicked << :yes
+              state[:asking] = false
+            end
+          end
+        end
+      end
+    end
+
+    def click(x, y)
+      draw({ type: :mouse_press, x: x, y: y })
+      draw({ type: :mouse_release, x: x, y: y })
+    end
+
+    def pixel(x, y)
+      image = Tessel::Image.new(300, 200, fill: "#ffffff")
+      ui.render(image)
+      image[x, y]
+    end
+
+    before do
+      ui.render(Tessel::Image.new(300, 200))
+      draw
+    end
+
+    it "opens in the center, in front of a shaded background" do
+      expect(pixel(299, 199)[0]).to be_between(100, 150)
+      expect(pixel(200, 124)).to eq(pixel(95, 124))
+      state[:asking] = false
+      draw
+      expect(pixel(299, 199)).to eq([255, 255, 255, 255])
+    end
+
+    it "blocks everything behind it until it is gone" do
+      [[20, 10], [20, 70], [280, 70], [20, 35]].each { |x, y| click(x, y) }
+      expect(clicked).to eq([])
+
+      click(110, 110)
+      expect(clicked).to eq([:yes])
+      draw
+      [[20, 10], [20, 70]].each { |x, y| click(x, y) }
+      expect(clicked).to eq(%i[yes loose behind])
+    end
+
+    it "takes the keyboard from a field and the mouse from the program" do
+      state[:asking] = false
+      2.times { draw }
+      click(20, 188)
+      draw({ type: :key_press, key: :a, char: "a" })
+      expect([state[:name], ui.wants_mouse_at?(299, 5)]).to eq(["a", false])
+
+      state[:asking] = true
+      draw
+      draw({ type: :key_press, key: :b, char: "b" })
+      draw({ type: :key_press, key: :tab, char: "\t" }, { type: :key_press, key: :c, char: "c" })
+      expect([state[:name], ui.wants_mouse_at?(299, 5), ui.wants_keyboard?]).to eq(["a", true, true])
+    end
+
+    it "opens lists of its own and moves by its title" do
+      choice = "one"
+      dialog = lambda do |*events|
+        ui.frame(events: events) { |g| g.window("Pick", width: 120, height: 60, modal: true) { choice = g.combo("##pick", choice, %w[one two], width: 90) } }
+      end
+      2.times { dialog.call }
+      dialog.call({ type: :mouse_press, x: 110, y: 110 })
+      dialog.call({ type: :mouse_release, x: 110, y: 110 })
+      dialog.call({ type: :mouse_press, x: 110, y: 155 })
+      expect(choice).to eq("two")
+      dialog.call({ type: :mouse_release, x: 110, y: 155 })
+
+      dialog.call({ type: :mouse_press, x: 110, y: 75 })
+      dialog.call({ type: :mouse_move, x: 60, y: 15 })
+      expect(ui.draw_list.commands).to include([:fill_rect, 40, 10, 120, 22, [54, 60, 78, 255]])
+    end
+  end
+
   describe "disabled" do
     let(:ui) { Twiddle::Context.new(debug: true) }
 
