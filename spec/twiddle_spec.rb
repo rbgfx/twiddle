@@ -222,6 +222,37 @@ RSpec.describe Twiddle do
     expect(open).to be(false)
   end
 
+  it "resizes a window by its corner without clicking the widget below it" do
+    ui = Twiddle::Context.new
+    clicked = false
+    frame = lambda do |*events|
+      ui.frame(events: events) { |g| g.window("tools", x: 0, y: 0, width: 100, height: 70) { clicked ||= g.button("go", width: 92, height: 60) } }
+      ui.draw_list.commands.first[1, 4]
+    end
+    expect(frame.call).to eq([0, 0, 100, 70])
+    frame.call({ type: :mouse_press, x: 97, y: 66 })
+    frame.call({ type: :mouse_move, x: 157, y: 96 })
+    expect(frame.call({ type: :mouse_release, x: 157, y: 96 })).to eq([0, 0, 160, 100])
+
+    frame.call({ type: :mouse_press, x: 157, y: 96 })
+    expect(frame.call({ type: :mouse_move, x: -300, y: -300 })).to eq([0, 0, 80, 66])
+    frame.call({ type: :mouse_release, x: -300, y: -300 })
+    expect(frame.call({ type: :mouse_move, x: 50, y: 50 })).to eq([0, 0, 80, 66])
+    expect(clicked).to be(false)
+  end
+
+  it "marks the scroll position only when a window has more content than room" do
+    ui = Twiddle::Context.new
+    bar = lambda do |rows, *events|
+      ui.frame(events: events) { |g| g.window("list", x: 0, y: 0, width: 100, height: 122) { rows.times { |row| g.label("row #{row}") } } }
+      ui.draw_list.commands.find { |command| command[0] == :fill_rect && command[1] == 96 && command[3] == 3 }&.values_at(2, 4)
+    end
+    expect(bar.call(3)).to be_nil
+    top, height = bar.call(20)
+    expect([top, height]).to eq([22, 18])
+    expect(bar.call(20, { type: :mouse_move, x: 50, y: 60 }, { type: :scroll, dy: -100 }).first).to eq(22 + 90 - height)
+  end
+
   describe "text input" do
     let(:ui) { Twiddle::Context.new }
     let(:texts) { { "a" => "ab", "b" => "" } }
@@ -1111,7 +1142,8 @@ RSpec.describe Twiddle do
       ui.frame { |g| g.window("", x: 20, y: 10, width: 90, height: 80) { nil } }
       ui.render(image)
 
-      area = ->(source) { source.crop(20, 32, 90, 68).bytes }
+      # The last rows of the window also hold the mark for resizing.
+      area = ->(source) { source.crop(20, 32, 90, 48).bytes }
       expect(area[image] == area[expected]).to be(true)
     end
   end

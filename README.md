@@ -18,7 +18,7 @@ Twiddle renders compact controls into Tessel images and accepts plain event hash
 ## Features
 
 - Buttons, checkboxes, radios, combo boxes, list boxes, sliders, drags, text fields, text areas, and color editors.
-- Columns and tables, tabs, progress bars, plots, collapsing headers, tooltips, and scrolling windows.
+- Columns and tables, tabs, progress bars, plots, collapsing headers, tooltips, and windows that move, resize, and scroll.
 - Deterministic widget IDs with duplicate detection in debug mode.
 - Logical coordinates with configurable rendering and input scale.
 - Keyboard text input, mouse events, wheel scrolling, and modifier keys.
@@ -75,7 +75,8 @@ provide raw events with types such as <code>:mouse_press</code>,
 ### Widgets
 
 Call the widgets inside <code>window</code>, which takes a title and the initial
-<code>x</code>, <code>y</code>, <code>width</code>, and <code>height</code>. Pass
+<code>x</code>, <code>y</code>, <code>width</code>, and <code>height</code>. Drag
+the title to move a window and its bottom right corner to resize it. Pass
 the current value to a widget and keep the value that it returns:
 
 ~~~ruby

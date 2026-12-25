@@ -305,7 +305,9 @@ module Twiddle
     LocalClipboard = Struct.new(:clipboard_text)
     TILE_BYTES = 32 * 4
     COLUMN_GAP = 8
-    private_constant :LocalClipboard, :TILE_BYTES, :COLUMN_GAP
+    MINIMUM_WINDOW = [80, 66].freeze
+    GRIP = 10
+    private_constant :LocalClipboard, :TILE_BYTES, :COLUMN_GAP, :MINIMUM_WINDOW, :GRIP
 
     attr_reader :input, :draw_list
 
@@ -402,9 +404,15 @@ module Twiddle
       title_hit = point_in_rect?(@input.x, @input.y, [state[:x], state[:y], state[:width], 22])
       collapse_hit = point_in_rect?(@input.x, @input.y, [state[:x] + state[:width] - 18, state[:y], 18, 22])
       if @window_drag == state && (@input.mouse_down || @input.mouse_released)
-        state[:x] = @input.x - state[:drag_offset_x]
-        state[:y] = @input.y - state[:drag_offset_y]
+        horizontal, vertical = @input.x - state[:drag_offset_x], @input.y - state[:drag_offset_y]
+        if state[:resizing]
+          state[:width], state[:height] = [horizontal, vertical].zip(MINIMUM_WINDOW).map(&:max)
+        else
+          state[:x], state[:y] = horizontal, vertical
+        end
       end
+      grip = [state[:x] + state[:width] - GRIP, state[:y] + state[:height] - GRIP, GRIP, GRIP]
+      grip_hit = !state[:collapsed] && point_in_rect?(@input.x, @input.y, grip)
       top_at_point = @window_order.reverse.find do |candidate|
         point_in_rect?(@input.x, @input.y, [candidate[:x], candidate[:y], candidate[:width], visible_height(candidate)])
       end
@@ -413,10 +421,11 @@ module Twiddle
         @window_order << state
         if collapse_hit
           state[:collapsed] = !state[:collapsed]
-        elsif title_hit && @window_drag.nil?
+        elsif (title_hit || grip_hit) && @window_drag.nil?
           @window_drag = state
-          state[:drag_offset_x] = @input.x - state[:x]
-          state[:drag_offset_y] = @input.y - state[:y]
+          state[:resizing] = grip_hit
+          state[:drag_offset_x] = @input.x - state[grip_hit ? :width : :x]
+          state[:drag_offset_y] = @input.y - state[grip_hit ? :height : :y]
         end
       end
       previous_window_interaction = @window_interaction_allowed
@@ -429,6 +438,7 @@ module Twiddle
         max_scroll = [state[:content_height] - body_height, 0].max
         state[:scroll_y] = [[state[:scroll_y] - @input.scroll_y * 20, 0].max, max_scroll].min
       end
+      @window_interaction_allowed &&= !grip_hit
       @draw_list.fill_rect(state[:x], state[:y], state[:width], visible_height(state), color(:window))
       @draw_list.fill_rect(state[:x], state[:y], state[:width], 22, color(:title))
       text(visible_label(title), state[:x] + 8, state[:y] + 5)
@@ -450,7 +460,9 @@ module Twiddle
       @ids.push(title)
       @draw_list.push_clip(*body)
       pushed_clip = true
-      yield self unless state[:collapsed]
+      unless state[:collapsed]
+        (yield self).tap { draw_window_edge(state, body, grip, grip_hit || @window_drag == state && state[:resizing]) }
+      end
     ensure
       @draw_list.pop_clip if pushed_clip
       state[:content_height] = [@cursor[1] + state[:scroll_y] - body[1], 0].max if state && @cursor && body
@@ -467,6 +479,22 @@ module Twiddle
       @interaction_clip = previous_interaction_clip if defined?(previous_interaction_clip)
       @columns = previous_columns if defined?(previous_columns)
     end
+
+    # Shows how far the content is scrolled, and where the window can be resized.
+    def draw_window_edge(state, body, grip, active)
+      content_height = @cursor[1] + state[:scroll_y] - body[1]
+      if content_height > body[3]
+        track = body[3] - GRIP
+        thumb = [track * body[3] / content_height, 8].max
+        top = (track - thumb) * [state[:scroll_y].fdiv(content_height - body[3]), 1].min
+        @draw_list.fill_rect(body[0] + body[2] - 4, body[1] + top, 3, thumb, color(:slider))
+      end
+      3.times do |step|
+        length = 2 + step * 3
+        @draw_list.fill_rect(grip[0] + GRIP - 1 - length, grip[1] + 2 + step * 3, length, 1, color(active ? :text : :slider))
+      end
+    end
+    private :draw_window_edge
 
     def label(value)
       text(value, @cursor[0], @cursor[1])

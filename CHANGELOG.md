@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Resize windows by dragging their bottom right corner, and show the scroll position when a window has more content than room. Nothing showed that a window continues below its edge. Update image snapshots of your panels.
 - Add `text_area` to edit text of several lines, with wrapping, scrolling, selection, the clipboard, and undo.
 - Take back and repeat changes in text fields with Command or Control and Z, Shift-Z, or Y.
 - Select a part of the text by dragging, or with Shift and Left, Right, Home, or End. Copy and cut take the selection, and the whole field without one.
