@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.0] - 2026-12-25
 
 - Add `slider(..., logarithmic: true)` for frequencies, learning rates, and other values that span several powers of ten.
 - Show enough decimals in `slider` and `drag` for small numbers. A slider over `0..0.001` showed only 0.0 or 0.001.
