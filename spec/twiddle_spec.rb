@@ -689,6 +689,74 @@ RSpec.describe Twiddle do
     expect(buttons.map { |command| command[1, 2] }).to eq([[0, 0], [110, 0], [270, 0], [210, 24]])
   end
 
+  describe "menu" do
+    let(:ui) { Twiddle::Context.new }
+    let(:menus) { { "File" => %w[New Save], "Edit" => %w[Undo Redo Clear] } }
+    let(:picked) { [] }
+    let(:clicks) { [] }
+
+    def step(*events)
+      result = nil
+      ui.frame(events: events) do |g|
+        result = g.menu(menus) { |option| picked << option }
+        clicks << :below if g.button("below", width: 200, height: 100)
+      end
+      result
+    end
+
+    def click(x, y)
+      [step({ type: :mouse_press, x: x, y: y }), step({ type: :mouse_release, x: x, y: y })]
+    end
+
+    def shown
+      step
+      ui.draw_list.commands.filter_map { |command| command[1] if command[0] == :text } - %w[File Edit below]
+    end
+
+    it "opens on a press and returns the picked option once" do
+      expect(shown).to eq([])
+      expect(click(10, 10)).to eq([nil, nil])
+      expect(shown).to eq(%w[New Save])
+      expect(click(10, 55)).to eq(["Save", nil])
+
+      expect(shown).to eq([])
+      expect(picked).to eq(["Save"])
+      expect(clicks).to be_empty
+    end
+
+    it "changes to another list when the pointer moves to its name, or a click hits it" do
+      click(10, 10)
+      step({ type: :mouse_move, x: 60, y: 10 })
+      expect(shown).to eq(%w[Undo Redo Clear])
+      click(10, 10)
+      expect(shown).to eq(%w[New Save])
+      click(60, 33 + 44)
+      expect(picked).to be_empty
+    end
+
+    it "opens no list while the pointer only passes" do
+      step({ type: :mouse_move, x: 60, y: 10 })
+      expect(shown).to eq([])
+    end
+
+    it "closes on a second click and on a click elsewhere" do
+      2.times { click(10, 10) }
+      expect(shown).to eq([])
+      click(10, 10)
+      click(400, 300)
+      expect(shown).to eq([])
+      expect(picked).to be_empty
+    end
+
+    it "keeps a list inside the image" do
+      ui.render(Tessel::Image.new(90, 200))
+      click(60, 10)
+      step
+      x, width = ui.draw_list.commands.reverse.find { |command| command[0] == :fill_rect && command[4] == 66 }.values_at(1, 3)
+      expect(x).to eq(90 - width)
+    end
+  end
+
   describe "combo" do
     let(:ui) { Twiddle::Context.new }
     let(:state) { { mode: :flat, clicks: 0 } }

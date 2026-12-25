@@ -344,7 +344,7 @@ module Twiddle
       @hover_since = nil
       @widget_hovered = false
       @used_ids = {}
-      @popup = @popup_rect = @view_height = nil
+      @popup = @popup_rect = @view_width = @view_height = nil
       @columns = nil
       @window_order = []
       @window_ranges = []
@@ -582,6 +582,46 @@ module Twiddle
       original = value
       toggled = draw_button("#{label}##combo", width, 22, 6) { captioned(label, value) }
       4.times { |step| @draw_list.fill_rect(x + width - 14 + step, y + 9 + step, 7 - step * 2, 1, color(:text)) }
+      index = popup_list(id, options, value, toggled, x, y, width)
+      value = options[index] if index
+      yield(value) if block_given? && value != original
+      value
+    end
+
+    # Draws a row of names. Each one opens a list of its options below it. Returns an option in the frame in which the
+    # user picks it, and nil in all others.
+    def menu(menus)
+      ids = menus.keys.map { |name| @ids.id("#{name}##menu") }
+      left, top = @cursor
+      hovered = false
+      cells = menus.keys.zip(ids).map do |name, id|
+        x = @cursor[0]
+        width = text_width(visible_label(name)) + 16
+        draw_button("#{name}##menu", width, 22, 8)
+        # The other lists open without a click while one of them is open.
+        toggled = @widget_hovered && (@input.mouse_pressed || (@popup && @popup[:id] != id && ids.include?(@popup[:id])))
+        hovered ||= @widget_hovered
+        @cursor = [x + width, top]
+        [id, x, toggled]
+      end
+      @popup = nil if cells.any? { |id, _, toggled| toggled && @popup && @popup[:id] != id }
+      picked = nil
+      menus.values.zip(cells) do |options, (id, x, toggled)|
+        list_width = options.map { |option| text_width(option) }.max.to_i + 22
+        x = [[x, @view_width - list_width].min, 0].max if @view_width
+        index = popup_list(id, options, nil, toggled, x, top, list_width)
+        picked = options[index] if index
+      end
+      right = @cursor[0]
+      @cursor = [left, top]
+      @widget_hovered = hovered
+      advance(24, right - left)
+      yield(picked) if block_given? && !picked.nil?
+      picked
+    end
+
+    # Opens, draws, and closes the list of a button at a position. Returns the index of the option that was pressed.
+    def popup_list(id, options, value, toggled, x, y, width)
       if @popup && @popup[:id] == id
         @popup[:seen] = true
         top, rows = option_rows(y, options.length)
@@ -589,18 +629,20 @@ module Twiddle
         @popup[:scroll] = @popup[:scroll].clamp(0, (options.length - rows) * 22)
         first = (@popup[:scroll] / 22).floor
         index = over_popup? ? first + ((@input.y - @popup_rect[1]) / 22).floor : nil
-        value = options.fetch(index, value) if index && @input.mouse_pressed
+        index = nil unless index && index < options.length
+        value = options[index] if index && @input.mouse_pressed
         draw_options(@overlay, options, value, index, first, rows, x, top, width)
         @popup[:rect] = [x, top, width, rows * 22]
         @popup = nil if toggled || @input.mouse_pressed && @active != id
+        index if @input.mouse_pressed
       elsif toggled
         top, rows = option_rows(y, options.length)
         scroll = ((options.index(value) || 0) - rows + 1) * 22
         @popup = { id: id, rect: [x, top, width, rows * 22], scroll: scroll, seen: true }
+        nil
       end
-      yield(value) if block_given? && value != original
-      value
     end
+    private :popup_list
 
     # The list opens upward when more options fit above the button, and shows only the rows that fit.
     def option_rows(y, count)
@@ -945,6 +987,7 @@ module Twiddle
     end
 
     def render(image)
+      @view_width = image.width / @scale
       @view_height = image.height / @scale
       if @scale != 1.0
         logical = Tessel::Image.new((image.width / @scale).ceil, (image.height / @scale).ceil)

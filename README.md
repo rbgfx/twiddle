@@ -107,6 +107,7 @@ end
 | <code>input_text(label, value)</code>, <code>text_area(label, value)</code> | a String |
 | <code>color_edit(label, value)</code> | an array of 3 or 4 channels from 0 to 255 |
 | <code>combo</code>, <code>list_box</code>, <code>tabs</code> <code>(label, value, options)</code> | the selected option |
+| <code>menu("File" => ["Save", "Quit"])</code> | the option that was just picked, or <code>nil</code> |
 | <code>collapsing_header(label)</code> | <code>true</code> while open; the block draws its widgets |
 | <code>label(text)</code>, <code>progress_bar(value)</code>, <code>plot_lines(label, values)</code> | no value to keep; <code>progress_bar</code> takes 0 to 1 |
 | <code>image(source, width: nil, height: nil)</code> | no value to keep; draws a <code>Tessel::Image</code>, no wider than its window |
@@ -179,6 +180,25 @@ option, and it calls the block when the selection changes:
 ~~~ruby
 shading = g.combo("shading", shading, %i[flat gouraud phong])
 ~~~
+
+### Menus
+
+<code>menu</code> draws a row of names that open lists of commands. It returns
+the command in the frame in which the user picks it, and <code>nil</code> in all
+others. Call it before the first window for a menu bar at the top of the image,
+or inside a window:
+
+~~~ruby
+ui.frame(events: []) do |g|
+  case g.menu("File" => ["New", "Save", "Quit"], "Edit" => ["Undo", "Redo"])
+  when "Save" then save_scene
+  when "Quit" then running = false
+  end
+end
+~~~
+
+While a list is open, moving the pointer to another name opens that list.
+Options can be any objects with <code>to_s</code>, such as symbols.
 
 ### Tabs and list boxes
 

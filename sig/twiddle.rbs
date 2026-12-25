@@ -14,6 +14,7 @@ module Twiddle
     def next_column: () -> untyped
     def image: (untyped source, ?width: Numeric?, ?height: Numeric?) -> nil
     def disabled: [T] (?untyped condition) { (Context gui) -> T } -> T
+    def menu: [T] (Hash[String, Array[T]] menus) ?{ (T option) -> untyped } -> T?
     def tabs: [T] (String label, T? value, Array[T] options) ?{ (T value) -> untyped } -> T?
     def list_box: [T] (String label, T? value, Array[T] options, ?rows: Integer, ?width: Numeric) ?{ (T value) -> untyped } -> T?
   end
