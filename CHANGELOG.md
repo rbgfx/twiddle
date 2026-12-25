@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Add `slider(..., logarithmic: true)` for frequencies, learning rates, and other values that span several powers of ten.
+- Show enough decimals in `slider` and `drag` for small numbers. A slider over `0..0.001` showed only 0.0 or 0.001.
+
 ## [0.5.0] - 2026-12-25
 
 - Open dialogs with `window("Delete?", modal: true)`. A modal window opens in the center of the image and shades everything behind it, which ignores the mouse and the keyboard until the window is gone.

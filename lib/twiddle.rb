@@ -745,9 +745,10 @@ module Twiddle
       value
     end
 
-    def slider(label, value, range, width: fit(160))
+    def slider(label, value, range, width: fit(160), logarithmic: false)
       minimum, maximum = range.begin.to_f, range.end.to_f
       raise ArgumentError, "slider range must increase" unless maximum > minimum
+      raise ArgumentError, "a logarithmic slider needs a range above 0" if logarithmic && minimum <= 0
       original = value
       integer = value.is_a?(Integer)
       id = @ids.id(label)
@@ -764,14 +765,15 @@ module Twiddle
         @active = id
       end
       if @active == id && @input.mouse_down
-        value = minimum + [[@input.x - x, 0].max, width].min.to_f / width * (maximum - minimum)
+        position = [[@input.x - x, 0].max, width].min.to_f / width
+        value = logarithmic ? minimum * (maximum / minimum)**position : minimum + position * (maximum - minimum)
       end
       value = [[value.to_f, minimum].max, maximum].min
       value = value.round if integer
-      caption = captioned(label, value.round(3))
+      caption = captioned(label, value.round(decimals(logarithmic ? value : maximum - minimum)))
       text(caption, x, y)
       @draw_list.fill_rect(x, y + 12, width, 4, color(:slider))
-      @draw_list.fill_rect(x, y + 12, ((value - minimum) / (maximum - minimum) * width).round, 4, color(:accent))
+      @draw_list.fill_rect(x, y + 12, ((logarithmic ? [Math.log(value / minimum, maximum / minimum), 0].max : (value - minimum) / (maximum - minimum)) * width).round, 4, color(:accent))
       advance(24, [width, text_width(caption)].max)
       yield(value) if block_given? && value != original
       value
@@ -810,7 +812,7 @@ module Twiddle
       if range
         value = [[value.to_f, range.begin.to_f].max, range.end.to_f].min
       end
-      caption = captioned(label, value.round(3))
+      caption = captioned(label, value.round(decimals(speed * 100)))
       text(caption, x, y)
       advance(24, [width, text_width(caption)].max)
       yield(value) if block_given? && value != state.fetch(:last_value, value)
@@ -1277,6 +1279,9 @@ module Twiddle
     def fit(width, beside = 0)
       @columns ? [[width, content_right - @cursor[0] - beside].min, 1].max : width
     end
+
+    # Three decimals, or as many as show three digits of a smaller size.
+    def decimals(size) = size.zero? ? 3 : [3, 2 - Math.log10(size.abs).floor].max
 
     def captioned(label, value)
       caption = visible_label(label)

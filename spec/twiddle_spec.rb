@@ -652,6 +652,37 @@ RSpec.describe Twiddle do
     expect(render.call(false, :a)).not_to include([100, 180, 240, 255])
   end
 
+  it "shows small numbers of sliders and drags with enough decimals" do
+    ui = Twiddle::Context.new
+    ui.frame do |g|
+      g.slider("a", 0.00042, 0..0.001)
+      g.slider("b", 0.123456, 0..1)
+      g.drag("c", 0.00012, speed: 0.00001)
+      g.drag("d", 0.123456, speed: 0)
+      g.slider("e", 0.000123456, 0.0001..1, logarithmic: true)
+    end
+    texts = ui.draw_list.commands.filter_map { |command| command[1] if command[0] == :text }
+    expect(texts).to eq(["a: 0.00042", "b: 0.123", "c: 0.00012", "d: 0.123", "e: 0.000123"])
+  end
+
+  it "moves a logarithmic slider by the same factor for the same distance" do
+    ui = Twiddle::Context.new
+    value = 20.0
+    values = [8, 58, 108, 158, 300].map.with_index do |x, index|
+      ui.frame(events: [{ type: index.zero? ? :mouse_press : :mouse_move, x:, y: 18 }]) do |g|
+        g.window("w", x: 0, y: -14, width: 260, height: 100) { value = g.slider("hz", value, 20..20_000, width: 200, logarithmic: true) }
+      end
+      [value, ui.draw_list.commands.reverse.find { |command| command[0] == :fill_rect && command[4] == 4 }[3]]
+    end
+    expect(values.map(&:last)).to eq([0, 50, 100, 150, 200])
+    expect(values[2][0] / values[1][0]).to be_within(0.01).of(values[3][0] / values[2][0])
+    expect(values.values_at(0, -1).map(&:first)).to eq([20, 20_000])
+
+    ui = Twiddle::Context.new
+    ui.frame { |g| expect(g.slider("n", 0, 0.4..10, logarithmic: true)).to eq(0) }
+    expect { ui.frame { |g| g.slider("n", 1, 0..10, logarithmic: true) } }.to raise_error(ArgumentError, "a logarithmic slider needs a range above 0")
+  end
+
   it "keeps slider labels clear of the previous widget" do
     ui = Twiddle::Context.new
     ui.frame do |g|
