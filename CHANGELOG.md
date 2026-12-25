@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.5.0] - 2026-12-25
 
 - Open dialogs with `window("Delete?", modal: true)`. A modal window opens in the center of the image and shades everything behind it, which ignores the mouse and the keyboard until the window is gone.
 
