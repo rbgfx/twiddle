@@ -655,7 +655,7 @@ RSpec.describe Twiddle do
     end
     buttons = ui.draw_list.commands.select { |command| command[0] == :fill_rect && command[4] == 22 }
 
-    expect(buttons.map { |command| command[1, 2] }).to eq([[0, 0], [110, 0], [270, 0], [210, 22]])
+    expect(buttons.map { |command| command[1, 2] }).to eq([[0, 0], [110, 0], [270, 0], [210, 24]])
   end
 
   describe "combo" do
@@ -882,7 +882,7 @@ RSpec.describe Twiddle do
     end
     buttons = ui.draw_list.commands.select { |command| command.first == :fill_rect }
 
-    expect(buttons.map { |command| command[1, 2] }).to eq([[0, 0], [110, 0], [220, 0], [5, 22], [5, 44]])
+    expect(buttons.map { |command| command[1, 2] }).to eq([[0, 0], [110, 0], [220, 0], [5, 24], [5, 48]])
   end
 
   describe "columns" do

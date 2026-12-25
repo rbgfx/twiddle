@@ -79,6 +79,11 @@ Call the widgets inside <code>window</code>, which takes a title and the initial
 the current value to a widget and keep the value that it returns:
 
 ~~~ruby
+size = 12
+color = [90, 180, 120]
+outline = false
+frame_times = [16, 18, 15, 22, 17]
+
 ui.frame(events: []) do |g|
   g.window("Brush", x: 10, y: 10, width: 260, height: 300) do
     size = g.slider("size", size, 1..40)

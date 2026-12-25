@@ -502,7 +502,7 @@ module Twiddle
       clicked = @active == id && @input.mouse_released && hovered
       @draw_list.fill_rect(x, y, width, height, hovered ? color(:button_hover) : color(:button))
       text(block_given? ? yield : visible_label(label), x + inset, y + 5)
-      advance(height, width)
+      advance(height + 2, width)
       clicked
     end
     private :draw_button
