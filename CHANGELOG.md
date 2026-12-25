@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-25
 
 - Resize windows by dragging their bottom right corner, and show the scroll position when a window has more content than room. Nothing showed that a window continues below its edge. Update image snapshots of your panels.
 - Add `menu`, a row of names that open lists of commands, for a menu bar or a menu in a window.
