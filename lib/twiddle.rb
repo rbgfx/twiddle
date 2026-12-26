@@ -1316,10 +1316,7 @@ module Twiddle
       end
     end
 
-    def wrapped(value, limit)
-      value = value.to_s
-      wrapped_lines(value, limit).map { |first, last| value[first...last].rstrip }.join("\n")
-    end
+    def wrapped(value, limit) = Glyphic::Layout.lines(value, @font, width: limit, wrap: :break_word).join("\n")
 
     # Breaks before the word that does not fit, or inside of it if it is wider than a line. Spaces may hang over the edge.
     def line_breaks(paragraph, limit)

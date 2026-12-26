@@ -1521,6 +1521,8 @@ RSpec.describe Twiddle do
     expect(lines.length).to be > 1
     expect(lines.map { |line| Glyphic.default.measure(line).first }.max).to be <= 144
     expect(wrapped.last[3] - plain.last[3]).to eq((lines.length - 1) * Glyphic.default.line_height)
+    text = "光源がありません。明るさを上げるか、光源を足してください。"
+    expect(draw.call(wrap: true).first[1].split("\n").drop(1)).to all(match(/\A[^。、]/))
     expect(draw.call(color: "#ff8000", disabled: true).first.last).not_to eq([255, 128, 0, 255])
   end
 

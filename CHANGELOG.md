@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Show long text on several lines with `label(text, wrap: true)`, and mark a warning with `color:`. A label with line breaks moves the next widget down.
+- Require glyphic 0.3.0 or newer.
 - Keep tooltips inside of the image. They were cut off at the right and the bottom edge, and long ones now have several lines.
 - Add `tree_node` for trees, such as the parts of a scene or the files of a folder.
 - Add `plot_bars`, for example for a histogram or the spectrum of a sound. Its bars start at zero, and negative values go down.
