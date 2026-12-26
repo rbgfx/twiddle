@@ -68,6 +68,14 @@ ui.render(image)
 image.write("ui.png")
 ~~~
 
+The built-in font has the letters of European languages. Pass <code>font:</code> for
+others, for example for Japanese text:
+
+~~~ruby
+font = Glyphic.system_font("Hiragino Sans", "Noto Sans CJK JP", size: 13, antialias: true)
+ui = Twiddle::Context.new(font: font)
+~~~
+
 Pass <code>delta_time:</code> to <code>frame</code> for tooltip timing and
 provide raw events with types such as <code>:mouse_press</code>,
 <code>:mouse_move</code>, <code>:scroll</code>, and <code>:key_press</code>.
