@@ -110,7 +110,7 @@ end
 | <code>combo</code>, <code>list_box</code>, <code>tabs</code> <code>(label, value, options)</code> | the selected option |
 | <code>menu("File" => ["Save", "Quit"])</code> | the option that was just picked, or <code>nil</code> |
 | <code>collapsing_header(label)</code> | <code>true</code> while open; the block draws its widgets |
-| <code>label(text)</code>, <code>progress_bar(value)</code>, <code>plot_lines(label, values)</code> | no value to keep; <code>progress_bar</code> takes 0 to 1 |
+| <code>label(text)</code>, <code>progress_bar(value)</code>, <code>plot_lines(label, values)</code>, <code>plot_bars(label, values)</code> | no value to keep; <code>progress_bar</code> takes 0 to 1, and the plots take <code>minimum:</code> and <code>maximum:</code> to keep their scale |
 | <code>image(source, width: nil, height: nil)</code> | no value to keep; draws a <code>Tessel::Image</code>, no wider than its window |
 
 Every widget with a value also accepts a block, and calls it with the new value

@@ -1047,6 +1047,28 @@ module Twiddle
       advance_past_caption(label, height + 4, width)
     end
 
+    # The bars start at zero, or at the limit that is closer to it.
+    def plot_bars(label, values, height: 40, width: fit(160), minimum: nil, maximum: nil)
+      finite = values.select { |value| value.to_f.finite? }
+      minimum ||= [0, *finite].min
+      maximum ||= [0, *finite].max
+      raise ArgumentError, "plot range must not descend" if maximum < minimum
+
+      x, y = @cursor
+      span = maximum == minimum ? 1 : maximum - minimum
+      row = ->(value) { y + height - ((value.clamp(minimum, maximum) - minimum).to_f / span * height).round }
+      base = row.call(0)
+      gap = width / [values.length, 1].max >= 3 ? 1 : 0
+      values.each_with_index do |value, index|
+        next unless value.to_f.finite?
+
+        left, right = [index, index + 1].map { |edge| x + edge * width / values.length }
+        top, bottom = [base, row.call(value)].minmax
+        @draw_list.fill_rect(left, top, [right - left - gap, 1].max, bottom - top, color(:plot)) if bottom > top
+      end
+      advance_past_caption(label, height + 4, width)
+    end
+
     def render(image)
       @view_width = image.width / @scale
       @view_height = image.height / @scale

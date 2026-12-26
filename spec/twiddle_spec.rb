@@ -121,6 +121,22 @@ RSpec.describe Twiddle do
     expect { ui.frame { |g| g.plot_lines("bad", [1, 0], minimum: 2, maximum: 1) } }.to raise_error(ArgumentError)
   end
 
+  it "plots bars from zero" do
+    ui = Twiddle::Context.new
+    bars = lambda do |values, **options|
+      ui.frame { |g| g.plot_bars("##bars", values, width: 40, height: 20, **options) }
+      ui.draw_list.commands.select { |command| command.first == :fill_rect }.map { |command| command[1, 4] }
+    end
+
+    expect(bars.call([1, 2, 0, 4])).to eq([[0, 15, 9, 5], [10, 10, 9, 10], [30, 0, 9, 20]])
+    expect(bars.call([1, -1])).to eq([[0, 0, 19, 10], [20, 10, 19, 10]])
+    expect(bars.call([Float::NAN, 50, 5], minimum: 0, maximum: 10)).to eq([[13, 0, 12, 20], [26, 10, 13, 10]])
+    expect(bars.call([12, 14], minimum: 10, maximum: 20).map { |bar| bar[3] }).to eq([4, 8])
+    expect(bars.call([1] * 200).map { |bar| bar[2] }.uniq).to eq([1])
+    expect([bars.call([]), bars.call([0, 0])]).to eq([[], []])
+    expect { bars.call([1], minimum: 2, maximum: 1) }.to raise_error(ArgumentError, "plot range must not descend")
+  end
+
   it "rasterizes fractional line endpoints without drifting past the target" do
     ui = Twiddle::Context.new
     ui.draw_list.line(0.2, 0.2, 0.4, 3.1, [255, 0, 0, 255])

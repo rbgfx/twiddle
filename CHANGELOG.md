@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Add `plot_bars`, for example for a histogram or the spectrum of a sound. Its bars start at zero, and negative values go down.
+
 ## [0.7.0] - 2026-12-26
 
 - Add `range_slider`, whose two ends the user drags to choose a range.
