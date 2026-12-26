@@ -110,6 +110,7 @@ end
 | <code>combo</code>, <code>list_box</code>, <code>tabs</code> <code>(label, value, options)</code> | the selected option |
 | <code>menu("File" => ["Save", "Quit"])</code> | the option that was just picked, or <code>nil</code> |
 | <code>collapsing_header(label)</code> | <code>true</code> while open; the block draws its widgets |
+| <code>tree_node(label, open: false, selected: false)</code> | <code>true</code> after a click; the block draws the rows below it |
 | <code>label(text)</code>, <code>progress_bar(value)</code>, <code>plot_lines(label, values)</code>, <code>plot_bars(label, values)</code> | no value to keep; <code>progress_bar</code> takes 0 to 1, and the plots take <code>minimum:</code> and <code>maximum:</code> to keep their scale |
 | <code>image(source, width: nil, height: nil)</code> | no value to keep; draws a <code>Tessel::Image</code>, no wider than its window |
 
@@ -238,6 +239,29 @@ end
 
 While a list is open, moving the pointer to another name opens that list.
 Options can be any objects with <code>to_s</code>, such as symbols.
+
+### Trees
+
+<code>tree_node</code> draws one row of a tree, for example of the parts of a scene
+or the files of a folder. A click opens or closes a row with a block. The program
+keeps what is selected:
+
+~~~ruby
+scene = { "Robot" => { "Head" => {}, "Left arm" => { "Hand" => {} }, "Right arm" => { "Hand" => {} } }, "Lamp" => {} }
+selected = %w[Robot Head]
+
+draw = lambda do |g, parts, path|
+  parts.each do |name, children|
+    here = [*path, name]
+    below = proc { draw.call(g, children, here) } if children.any?
+    selected = here if g.tree_node(name, open: path.empty?, selected: here == selected, &below)
+  end
+end
+
+ui.frame(events: []) { |g| g.window("Scene") { draw.call(g, scene, []) } }
+~~~
+
+Rows in different branches can have the same name.
 
 ### Tabs and list boxes
 

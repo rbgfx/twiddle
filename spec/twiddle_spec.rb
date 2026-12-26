@@ -238,6 +238,35 @@ RSpec.describe Twiddle do
     expect(open).to be(false)
   end
 
+  it "opens the nodes of a tree, whose rows can share labels" do
+    ui = Twiddle::Context.new(debug: true)
+    seen = nil
+    frame = lambda do |*events|
+      seen = []
+      ui.frame(events: events) do |g|
+        g.window("scene", x: 0, y: 0, width: 200, height: 200) do
+          %w[left right].each do |side|
+            clicked = g.tree_node(side, open: side == "left") { seen << :"#{side}_hand" if g.tree_node("hand", selected: side == "left") }
+            seen << side if clicked
+          end
+        end
+      end
+      ui.draw_list.commands.filter_map { |command| [command[1], command[2], command[3]] if command.first == :text }.drop(1)
+    end
+    click = ->(x, y) { frame.call({ type: :mouse_press, x: x, y: y }) && frame.call({ type: :mouse_release, x: x, y: y }) }
+
+    rows = frame.call
+    expect(rows.map(&:first)).to eq(%w[left hand right])
+    expect(rows[1][1] - rows[0][1]).to eq(16)
+    expect(rows[2][1]).to eq(rows[0][1])
+
+    click.call(*rows[1].drop(1))
+    expect(seen).to eq([:left_hand])
+    expect(click.call(*rows[2].drop(1)).map(&:first)).to eq(%w[left hand right hand])
+    expect(seen).to eq(["right"])
+    expect(click.call(*rows[0].drop(1)).map(&:first)).to eq(%w[left right hand])
+  end
+
   it "resizes a window by its corner without clicking the widget below it" do
     ui = Twiddle::Context.new
     clicked = false

@@ -603,16 +603,52 @@ module Twiddle
         current = !current
         @headers[id] = current
       end
+      draw_arrow(x, y, current)
+      yield self if current && block_given?
+      current
+    end
+
+    def draw_arrow(x, y, open)
       4.times do |step|
         length = 7 - step * 2
-        if current
+        if open
           @draw_list.fill_rect(x + 8 + step, y + 9 + step, length, 1, color(:text))
         else
           @draw_list.fill_rect(x + 9 + step, y + 7 + step, 1, length, color(:text))
         end
       end
-      yield self if current && block_given?
-      current
+    end
+    private :draw_arrow
+
+    # A row of a tree, and the rows below it in the block. A click opens or closes them, and returns true. Rows in the
+    # blocks of different nodes can have the same label.
+    def tree_node(label, open: false, selected: false)
+      id = @ids.id("#{label}##tree")
+      claim_id(id)
+      x, y = @cursor
+      width = [fitted_width(label, 24, 160), fit(1 << 30)].min
+      hovered = hit?(x, y, width, 22)
+      mark_hover(id) if hovered
+      @active = id if hovered && @input.mouse_pressed
+      clicked = @active == id && @input.mouse_released && hovered
+      current = block_given? && @headers.fetch(id, open)
+      @headers[id] = current = !current if clicked && block_given?
+      @draw_list.fill_rect(x, y, width, 22, color(:button_hover)) if hovered
+      @draw_list.fill_rect(x, y, 3, 22, color(:accent)) if selected
+      draw_arrow(x, y, current) if block_given?
+      text_within(visible_label(label), x + 24, y + 5, x + width)
+      advance(22, width)
+      if current
+        begin
+          push_id(label)
+          indent(16)
+          yield self
+        ensure
+          unindent(16)
+          pop_id
+        end
+      end
+      clicked
     end
 
     def radio(label, selected, value)

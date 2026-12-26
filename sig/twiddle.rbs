@@ -9,6 +9,7 @@ module Twiddle
     def wants_mouse_at?: (Numeric x, Numeric y) -> bool
     def wants_keyboard?: () -> bool
     def button: (String label, ?width: Numeric?, ?height: Numeric) ?{ () -> untyped } -> bool
+    def tree_node: (String label, ?open: bool, ?selected: untyped) ?{ (Context gui) -> untyped } -> bool
     def input_text: (String label, untyped value, ?width: Numeric) ?{ (String value) -> untyped } -> String
     def text_area: (String label, untyped value, ?rows: Integer, ?width: Numeric) ?{ (String value) -> untyped } -> String
     def color_edit: (String label, Array[Numeric] value, ?alpha: bool, ?width: Numeric) ?{ (Array[Numeric] value) -> untyped } -> Array[Numeric]
