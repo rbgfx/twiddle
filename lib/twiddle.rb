@@ -1401,7 +1401,8 @@ module Twiddle
     # Cuts off the transparent margins, which cost as much to blend as the text. Returns the image and its offset.
     def trim(layer)
       rows = layer.bytes.unpack("a#{layer.width * 4}" * layer.height)
-      drawn = rows.each_index.select { |row| rows[row].match?(/[^\0]/n) }
+      blank = "\0".b * (layer.width * 4)
+      drawn = rows.each_index.reject { |row| rows[row] == blank }
       return [layer, 0, 0] if drawn.empty?
 
       top, bottom = drawn.minmax
