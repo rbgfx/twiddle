@@ -1504,6 +1504,18 @@ RSpec.describe Twiddle do
     expect(pasted).to eq(["shared", ""])
   end
 
+  it "wraps Japanese text areas at allowed places" do
+    ui = Twiddle::Context.new
+    text = "光源がありません。「追加」を押すか、Rubyで明るくしてください。\n次の行です。"
+    (60..200).step(20) do |width|
+      ui.frame { |g| g.text_area("##notes", text, rows: 20, width: width) }
+      lines = ui.draw_list.commands.select { |command| command.first == :text }.map { |command| command[1] }
+      expect(lines.join).to eq(text.delete("\n"))
+      expect(lines.grep(/\A[。、」]|「\z/)).to eq([])
+      expect(lines.grep(/Ruby/).length).to eq(1)
+    end
+  end
+
   it "wraps labels, colors them, and makes room for every line" do
     ui = Twiddle::Context.new
     image = Tessel::Image.new(220, 220)

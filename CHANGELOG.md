@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Show long text on several lines with `label(text, wrap: true)`, and mark a warning with `color:`. A label with line breaks moves the next widget down.
+- Break lines of Chinese and Japanese text in `text_area` where they may end. Punctuation started a line, and English words between the characters were cut in two.
 - Require glyphic 0.3.0 or newer.
 - Keep tooltips inside of the image. They were cut off at the right and the bottom edge, and long ones now have several lines.
 - Add `tree_node` for trees, such as the parts of a scene or the files of a folder.

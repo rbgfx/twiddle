@@ -1322,7 +1322,9 @@ module Twiddle
     def line_breaks(paragraph, limit)
       breaks = []
       start = word = width = word_width = 0
+      places = break_places(paragraph)
       paragraph.each_char.with_index do |character, index|
+        word, word_width = index, 0 if places[index]
         advance = @advances[character] ||= text_width(character)
         space = character == " " || character == "\t"
         while !space && width + advance > limit && index > start
@@ -1340,6 +1342,20 @@ module Twiddle
         word, word_width = index + 1, 0 if space
       end
       breaks
+    end
+
+    # Where Chinese and Japanese text can break without a space. Glyphic knows the rules, and in no width at all it breaks at every place.
+    def break_places(paragraph)
+      return {} if paragraph.ascii_only?
+
+      characters = paragraph.chars
+      place = 0
+      Glyphic::Layout.lines(paragraph, @font, width: 0, wrap: :word).reject(&:empty?).to_h do |part|
+        place += 1 until place >= characters.length || characters[place] == part[0]
+        first = place
+        place += part.length
+        [first, true]
+      end
     end
 
     def scroll_field(edit, width, focused)
