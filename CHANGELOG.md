@@ -4,6 +4,8 @@
 
 - Add `plot_bars`, for example for a histogram or the spectrum of a sound. Its bars start at zero, and negative values go down.
 - Remember where the user left the windows: save `layout`, and restore it with `layout=` in the next run.
+- Cut long titles of windows and long options of `combo` at their edge. They covered the marks beside them, and titles even the next window.
+- Make widgets narrower in windows that are smaller than their usual width, so that the user reaches the whole range of a slider.
 - Name the valid values when an option has an unknown one.
 
 ## [0.7.0] - 2026-12-26

@@ -308,6 +308,28 @@ RSpec.describe Twiddle do
     end
   end
 
+  it "cuts long titles and options before the marks to their right" do
+    draw = lambda do |title, option|
+      ui = Twiddle::Context.new
+      image = Tessel::Image.new(320, 100)
+      ui.frame(events: []) { |g| g.window(title, x: 0, y: 0, width: 200, height: 90) { g.combo("##mode", option, [option], width: 160) } }
+      ui.render(image)
+    end
+    long = draw.call("W" * 60, "W" * 60)
+    short = draw.call("W", "W")
+    [[178, 0, 142, 30], [150, 30, 170, 24]].each { |area| expect(long.crop(*area).bytes == short.crop(*area).bytes).to be(true), area.inspect }
+    expect(long.crop(0, 0, 178, 22)).not_to eq(short.crop(0, 0, 178, 22))
+  end
+
+  it "narrows widgets to a small window" do
+    ui = Twiddle::Context.new
+    value = 0
+    frame = ->(*events) { ui.frame(events: events) { |g| g.window("small", x: 0, y: 0, width: 100, height: 90) { value = g.slider("size", value, 0..10) } } }
+    frame.call
+    frame.call({ type: :mouse_press, x: 91, y: 42 })
+    expect(value).to eq(10)
+  end
+
   it "marks the scroll position only when a window has more content than room" do
     ui = Twiddle::Context.new
     bar = lambda do |rows, *events|

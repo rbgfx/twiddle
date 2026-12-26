@@ -483,7 +483,7 @@ module Twiddle
       @draw_list.fill_rect(0, 0, @view_width, @view_height, color(:shade)) if modal && @view_width
       @draw_list.fill_rect(state[:x], state[:y], state[:width], visible_height(state), color(:window))
       @draw_list.fill_rect(state[:x], state[:y], state[:width], 22, color(:title))
-      text(visible_label(title), state[:x] + 8, state[:y] + 5)
+      text_within(visible_label(title), state[:x] + 8, state[:y] + 5, state[:x] + state[:width] - (modal ? 8 : 22))
       @draw_list.fill_rect(state[:x] + state[:width] - 14, state[:y] + 10, 7, 1, color(:text)) unless modal
       @draw_list.fill_rect(state[:x] + state[:width] - 11, state[:y] + 7, 1, 7, color(:text)) if state[:collapsed]
       previous = @cursor
@@ -570,7 +570,7 @@ module Twiddle
       clicked
     end
 
-    def draw_button(label, width, height, inset)
+    def draw_button(label, width, height, inset, room: width)
       id = @ids.id(label)
       claim_id(id)
       x, y = @cursor
@@ -579,7 +579,7 @@ module Twiddle
       @active = id if hovered && @input.mouse_pressed
       clicked = @active == id && @input.mouse_released && hovered
       @draw_list.fill_rect(x, y, width, height, hovered ? color(:button_hover) : color(:button))
-      text(block_given? ? yield : visible_label(label), x + inset, y + 5)
+      text_within(block_given? ? yield : visible_label(label), x + inset, y + 5, x + room)
       advance(height + 2, width)
       clicked
     end
@@ -630,7 +630,7 @@ module Twiddle
       id = @ids.id("#{label}##combo")
       x, y = @cursor
       original = value
-      toggled = draw_button("#{label}##combo", width, 22, 6) { captioned(label, value) }
+      toggled = draw_button("#{label}##combo", width, 22, 6, room: width - 18) { captioned(label, value) }
       4.times { |step| @draw_list.fill_rect(x + width - 14 + step, y + 9 + step, 7 - step * 2, 1, color(:text)) }
       index = popup_list(id, options, value, toggled, x, y, width)
       value = options[index] if index
@@ -681,7 +681,9 @@ module Twiddle
         index = over_popup? ? first + ((@input.y - @popup_rect[1]) / 22).floor : nil
         index = nil unless index && index < options.length
         value = options[index] if index && @input.mouse_pressed
+        @overlay.push_clip(x, top, width, rows * 22)
         draw_options(@overlay, options, value, index, first, rows, x, top, width)
+        @overlay.pop_clip
         @popup[:rect] = [x, top, width, rows * 22]
         @popup = nil if toggled || @input.mouse_pressed && @active != id
         index if @input.mouse_pressed
@@ -1167,6 +1169,16 @@ module Twiddle
     end
 
     # Without a selection, copy and cut take the whole field, which holds one short value, but nothing from a text area.
+    # Cuts off the part of a line behind the right edge.
+    def text_within(value, x, y, right)
+      width, height = @font.measure(value)
+      return text(value, x, y) if x + width <= right
+
+      @draw_list.push_clip(x, y, [right - x, 0].max, height)
+      text(value, x, y)
+      @draw_list.pop_clip
+    end
+
     def edit_text(edit, key, text, extend, shortcut, page)
       case shortcut
       when :select_all then return edit.select_all
@@ -1362,10 +1374,8 @@ module Twiddle
       @window ? @window[:x] + @window[:width] - 8 : Float::INFINITY
     end
 
-    # Narrows the default width of a widget to its column, and leaves room for what the widget draws beside it.
-    def fit(width, beside = 0)
-      @columns ? [[width, content_right - @cursor[0] - beside].min, 1].max : width
-    end
+    # Narrows the default width of a widget to its column or window, and leaves room for what the widget draws beside it.
+    def fit(width, beside = 0) = [[width, content_right - @cursor[0] - beside].min, 1].max
 
     # Three decimals, or as many as show three digits of a smaller size.
     def decimals(size) = size.zero? ? 3 : [3, 2 - Math.log10(size.abs).floor].max
