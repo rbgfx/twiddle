@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.8.0] - 2026-12-26
 
 - Show long text on several lines with `label(text, wrap: true)`, and mark a warning with `color:`. A label with line breaks moves the next widget down.
 - Break lines of Chinese and Japanese text in `text_area` where they may end. Punctuation started a line, and English words between the characters were cut in two.
