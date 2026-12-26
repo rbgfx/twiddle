@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.0] - 2026-12-26
 
 - Add `range_slider`, whose two ends the user drags to choose a range.
 - Draw frames whose text changes about 10% faster, such as a panel that shows live values.
