@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Add `plot_bars`, for example for a histogram or the spectrum of a sound. Its bars start at zero, and negative values go down.
+- Name the valid values when an option has an unknown one.
 
 ## [0.7.0] - 2026-12-26
 

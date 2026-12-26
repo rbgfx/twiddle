@@ -1538,7 +1538,7 @@ module Twiddle
 
       values.each_pair do |key, value|
         key = key.to_sym
-        raise ArgumentError, "unknown theme color: #{key}" unless DEFAULT_THEME.key?(key)
+        raise ArgumentError, "unknown theme color: #{key}; use #{DEFAULT_THEME.keys.join(", ")}" unless DEFAULT_THEME.key?(key)
 
         @theme[key] = Tessel::Color.pack(value).bytes.freeze
       end
