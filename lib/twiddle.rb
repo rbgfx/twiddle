@@ -362,6 +362,26 @@ module Twiddle
       self
     end
 
+    # The place and size of every window, from the back to the front, with String keys as in JSON.
+    def layout
+      [*(@windows.values - @window_order), *@window_order].to_h do |state|
+        [state[:title], { "x" => state[:x], "y" => state[:y], "width" => state[:width], "height" => state[:height], "collapsed" => state[:collapsed] == true }]
+      end
+    end
+
+    # Moves the windows to the places of a saved layout, also those that are drawn later.
+    def layout=(windows)
+      places = windows.to_h do |title, place|
+        numbers = place.values_at("x", "y", "width", "height")
+        raise ArgumentError, "the layout of window #{title.inspect} needs finite numbers for x, y, width, and height" unless numbers.all? { |number| number.is_a?(Numeric) && number.to_f.finite? }
+
+        size = numbers.last(2).zip(MINIMUM_WINDOW).map(&:max)
+        [title, { x: numbers[0], y: numbers[1], width: size[0], height: size[1], collapsed: place["collapsed"] == true, restored: true }]
+      end
+      states = places.map { |title, place| (@windows[title] ||= { title: title, cursor: 0, scroll_y: 0, content_height: 0 }).merge!(place) }
+      @window_order = (@window_order - states) + states
+    end
+
     def frame(events: [], delta_time: 1.0 / 60.0)
       delta_time = Float(delta_time)
       raise ArgumentError, "delta_time must be finite and non-negative" unless delta_time.finite? && !delta_time.negative?
@@ -416,6 +436,7 @@ module Twiddle
       state = (@windows[title] ||= { title: title, x: x, y: y, width: width, height: height, cursor: 0, scroll_y: 0, content_height: 0 })
       @window_order << state unless @window_order.include?(state)
       @drawn_modal = state if modal
+      keep_title_in_view(state) if @view_width && state.delete(:restored)
       previous_blocked = @blocked
       @blocked = false if state.equal?(@modal)
       command_start = @draw_list.commands.length
@@ -501,6 +522,13 @@ module Twiddle
       @interaction_clip = previous_interaction_clip if defined?(previous_interaction_clip)
       @columns = previous_columns if defined?(previous_columns)
     end
+
+    # A layout can come from a larger image. The user needs a part of the title to drag the window back.
+    def keep_title_in_view(state)
+      state[:x] = state[:x].clamp(40 - state[:width], [@view_width - 40, 40 - state[:width]].max)
+      state[:y] = state[:y].clamp(0, [@view_height - 22, 0].max)
+    end
+    private :keep_title_in_view
 
     # Shows how far the content is scrolled, and where the window can be resized.
     def draw_window_edge(state, body, grip, active)

@@ -138,6 +138,22 @@ ui.frame(events: []) do |g|
 end
 ~~~
 
+### Remember the windows
+
+<code>layout</code> returns the place and size of every window, and
+<code>layout=</code> restores them. The windows then open where the user left them.
+Both use plain hashes that fit into a JSON file:
+
+~~~ruby
+require "json"
+
+ui.layout = JSON.parse(File.read("layout.json")) if File.exist?("layout.json")
+ui.frame(events: []) { |g| g.window("Scene") { g.label("Drag my title") } }
+File.write("layout.json", JSON.pretty_generate(ui.layout))
+~~~
+
+A window whose place is outside of the image moves back until its title is visible.
+
 ### Dialogs
 
 A window with <code>modal: true</code> stays in front of all others and shades

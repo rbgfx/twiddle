@@ -3,6 +3,8 @@ module Twiddle
   # See the writing guide of rbs: https://github.com/ruby/rbs#guides
   class Context
     def initialize: (?font: untyped, ?scale: Numeric, ?debug: bool, ?theme: Hash[Symbol, untyped], ?clipboard: untyped) -> void
+    def layout: () -> Hash[String, Hash[String, untyped]]
+    def layout=: (Hash[String, Hash[String, untyped]] windows) -> untyped
     def wants_mouse?: () -> bool
     def wants_mouse_at?: (Numeric x, Numeric y) -> bool
     def wants_keyboard?: () -> bool

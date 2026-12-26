@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Add `plot_bars`, for example for a histogram or the spectrum of a sound. Its bars start at zero, and negative values go down.
+- Remember where the user left the windows: save `layout`, and restore it with `layout=` in the next run.
 - Name the valid values when an option has an unknown one.
 
 ## [0.7.0] - 2026-12-26

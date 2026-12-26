@@ -257,6 +257,57 @@ RSpec.describe Twiddle do
     expect(clicked).to be(false)
   end
 
+  describe "layout" do
+    let(:draw) do
+      lambda do |ui, *events, titles: %w[a b]|
+        ui.frame(events: events) { |g| titles.each { |title| g.window(title, x: 0, y: 0, width: 100, height: 80) { g.label(title) } } }
+        ui.render(Tessel::Image.new(320, 200)).bytes
+      end
+    end
+
+    it "restores the places, the sizes, and the order of the windows in the next run" do
+      ui = Twiddle::Context.new
+      draw.call(ui)
+      draw.call(ui, { type: :mouse_press, x: 20, y: 10 })
+      draw.call(ui, { type: :mouse_release, x: 130, y: 100 })
+      draw.call(ui, { type: :mouse_press, x: 97, y: 76 })
+      draw.call(ui, { type: :mouse_release, x: 127, y: 96 })
+      draw.call(ui, { type: :mouse_press, x: 121, y: 10 })
+      screen = draw.call(ui, { type: :mouse_release, x: 121, y: 10 })
+      expect(ui.layout.to_a).to eq([["b", { "x" => 110, "y" => 90, "width" => 100, "height" => 80, "collapsed" => false }],
+                                    ["a", { "x" => 0, "y" => 0, "width" => 130, "height" => 100, "collapsed" => true }]])
+
+      restored = Twiddle::Context.new
+      restored.layout = JSON.parse(JSON.generate(ui.layout))
+      expect(draw.call(restored)).to eq(screen)
+      expect(restored.layout.to_a).to eq(ui.layout.to_a)
+    end
+
+    it "keeps the place of a window that is not drawn yet" do
+      ui = Twiddle::Context.new
+      place = { "x" => 30, "y" => 20, "width" => 90, "height" => 70, "collapsed" => false }
+      ui.layout = { "b" => place }
+      draw.call(ui, titles: %w[a])
+      expect(ui.layout["b"]).to eq(place)
+      draw.call(ui)
+      expect(ui.layout["b"]).to eq(place)
+    end
+
+    it "moves a window back whose title is outside of the image" do
+      ui = Twiddle::Context.new
+      far = { "width" => 100, "height" => 80 }
+      ui.layout = { "a" => { "x" => 1900, "y" => 1000, **far }, "b" => { "x" => -500, "y" => -9, **far } }
+      2.times { draw.call(ui) }
+      expect(ui.layout.transform_values { |place| place.values_at("x", "y") }).to eq("a" => [280, 178], "b" => [-60, 0])
+    end
+
+    it "rejects a layout without usable numbers" do
+      ui = Twiddle::Context.new
+      expect { ui.layout = { "a" => { "x" => 1, "y" => "2", "width" => 90, "height" => 70 } } }.to raise_error(ArgumentError, /window "a" needs finite numbers/)
+      expect(ui.layout).to eq({})
+    end
+  end
+
   it "marks the scroll position only when a window has more content than room" do
     ui = Twiddle::Context.new
     bar = lambda do |rows, *events|
