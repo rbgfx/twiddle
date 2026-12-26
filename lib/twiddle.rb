@@ -484,7 +484,7 @@ module Twiddle
       @draw_list.fill_rect(0, 0, @view_width, @view_height, color(:shade)) if modal && @view_width
       @draw_list.fill_rect(state[:x], state[:y], state[:width], visible_height(state), color(:window))
       @draw_list.fill_rect(state[:x], state[:y], state[:width], 22, color(:title))
-      text_within(visible_label(title), state[:x] + 8, state[:y] + 5, state[:x] + state[:width] - (modal ? 8 : 22))
+      text_within(visible_label(title), state[:x] + 8, state[:y] + text_top, state[:x] + state[:width] - (modal ? 8 : 22))
       @draw_list.fill_rect(state[:x] + state[:width] - 14, state[:y] + 10, 7, 1, color(:text)) unless modal
       @draw_list.fill_rect(state[:x] + state[:width] - 11, state[:y] + 7, 1, 7, color(:text)) if state[:collapsed]
       previous = @cursor
@@ -584,7 +584,7 @@ module Twiddle
       @active = id if hovered && @input.mouse_pressed
       clicked = @active == id && @input.mouse_released && hovered
       @draw_list.fill_rect(x, y, width, height, hovered ? color(:button_hover) : color(:button))
-      text_within(block_given? ? yield : visible_label(label), x + inset, y + 5, x + room)
+      text_within(block_given? ? yield : visible_label(label), x + inset, y + text_top, x + room)
       advance(height + 2, width)
       clicked
     end
@@ -641,7 +641,7 @@ module Twiddle
       @draw_list.fill_rect(x, y, width, 22, color(:button_hover)) if hovered
       @draw_list.fill_rect(x, y, 3, 22, color(:accent)) if selected
       draw_arrow(x, y, current) if block_given?
-      text_within(visible_label(label), x + 24, y + 5, x + width)
+      text_within(visible_label(label), x + 24, y + text_top, x + width)
       advance(22, width)
       if current
         begin
@@ -754,7 +754,7 @@ module Twiddle
       options[first, rows].each_with_index do |option, row|
         list.fill_rect(x, y + row * 22, width, 22, color(:button_hover)) if first + row == hovered
         list.fill_rect(x, y + row * 22, 3, 22, color(:accent)) if option == selected
-        list.text(option.to_s, x + 8, y + row * 22 + 5, color(:text))
+        list.text(option.to_s, x + 8, y + row * 22 + text_top, color(:text))
       end
       return if rows >= options.length
 
@@ -825,7 +825,7 @@ module Twiddle
       id = @ids.id(label)
       claim_id(id)
       x, y = @cursor
-      hovered = hit?(x, y, width, 18)
+      hovered = hit?(x, y, width, track_top + 6)
       mark_hover(id) if hovered
       numeric_label = "#{label}##number"
       direct_input = @focus == @ids.id(numeric_label) || hovered && @input.mouse_pressed && @input.modifiers.any? { |modifier| %i[control command].include?(modifier) }
@@ -843,9 +843,9 @@ module Twiddle
       value = value.round if integer
       caption = captioned(label, value.round(decimals(logarithmic ? value : maximum - minimum)))
       text(caption, x, y)
-      @draw_list.fill_rect(x, y + 12, width, 4, color(:slider))
-      @draw_list.fill_rect(x, y + 12, ((logarithmic ? [Math.log(value / minimum, maximum / minimum), 0].max : (value - minimum) / (maximum - minimum)) * width).round, 4, color(:accent))
-      advance(24, [width, text_width(caption)].max)
+      @draw_list.fill_rect(x, y + track_top, width, 4, color(:slider))
+      @draw_list.fill_rect(x, y + track_top, ((logarithmic ? [Math.log(value / minimum, maximum / minimum), 0].max : (value - minimum) / (maximum - minimum)) * width).round, 4, color(:accent))
+      advance(track_top + 12, [width, text_width(caption)].max)
       yield(value) if block_given? && value != original
       value
     end
@@ -858,7 +858,7 @@ module Twiddle
       id = @ids.id(label)
       claim_id(id)
       x, y = @cursor
-      hovered = hit?(x, y, width, 18)
+      hovered = hit?(x, y, width, track_top + 6)
       mark_hover(id) if hovered
       ends = original.map { |number| number.to_f.clamp(minimum, maximum) }
       offsets = ends.map { |number| (number - minimum) / (maximum - minimum) * width }
@@ -878,10 +878,10 @@ module Twiddle
       caption = captioned(label, ends.map { |number| number.round(decimals(maximum - minimum)) }.join(" - "))
       text(caption, x, y)
       left, right = offsets.map(&:round)
-      @draw_list.fill_rect(x, y + 12, width, 4, color(:slider))
-      @draw_list.fill_rect(x + left, y + 12, right - left, 4, color(:accent))
-      [left, right].each { |offset| @draw_list.fill_rect(x + offset - 1, y + 10, 3, 8, color(:text)) }
-      advance(24, [width, text_width(caption)].max)
+      @draw_list.fill_rect(x, y + track_top, width, 4, color(:slider))
+      @draw_list.fill_rect(x + left, y + track_top, right - left, 4, color(:accent))
+      [left, right].each { |offset| @draw_list.fill_rect(x + offset - 1, y + track_top - 2, 3, 8, color(:text)) }
+      advance(track_top + 12, [width, text_width(caption)].max)
       value = Range.new(*ends)
       yield(value) if block_given? && ends != original
       value
@@ -940,7 +940,7 @@ module Twiddle
         hovered ||= @widget_hovered
       end
       @widget_hovered = hovered
-      @draw_list.fill_rect(x + width + 8, y, 22, expected * 24 - 8, [*channels, 255].first(4).map(&:round))
+      @draw_list.fill_rect(x + width + 8, y, 22, expected * (track_top + 12) - 8, [*channels, 255].first(4).map(&:round))
       @last_width = [@last_width, width + 30].max
       yield(channels) if block_given? && channels != value
       channels
@@ -1394,7 +1394,7 @@ module Twiddle
           to += 4 if selected[1] > last && lines[index + 1]&.first != last
           @draw_list.fill_rect(left + from, line_top - 2, to - from, line_height, color(:button_hover))
         end
-        text(edit.value[first...last], left, line_top)
+        text(edit.value[first...last], left, edit.wrap ? line_top : y + text_top)
         next unless index == cursor_line
 
         cursor_x = left + text_width(edit.value[first...edit.cursor])
@@ -1453,6 +1453,12 @@ module Twiddle
     def visible_label(label)
       label.to_s.split("##", 2).first.to_s
     end
+
+    # Where text starts in a row of 22 pixels, so that its capital letters are in the middle.
+    def text_top = (22 - @font.ascent) / 2
+
+    # The bar of a slider is below its caption.
+    def track_top = [12, @font.line_height].max
 
     def fitted_width(label, inset, minimum)
       [minimum, inset + text_width(visible_label(label)) + 6].max
@@ -1552,7 +1558,7 @@ module Twiddle
     # Shows the label to the right of a widget that has no room for it inside.
     def advance_past_caption(label, height, width)
       caption = visible_label(label)
-      text(caption, @cursor[0] + width + 8, @cursor[1] + 5) unless caption.empty?
+      text(caption, @cursor[0] + width + 8, @cursor[1] + text_top) unless caption.empty?
       advance(height, caption.empty? ? width : width + 8 + text_width(caption))
     end
 

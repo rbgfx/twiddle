@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Center text in buttons, titles, and fields, whatever the font. Text of the built-in font was too high.
+- Keep the bars of sliders below their captions. They covered the lower part of the text with fonts taller than 12 pixels.
+
 ## [0.8.0] - 2026-12-26
 
 - Show long text on several lines with `label(text, wrap: true)`, and mark a warning with `color:`. A label with line breaks moves the next widget down.

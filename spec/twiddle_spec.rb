@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "delegate"
+
 RSpec.describe Twiddle do
   it "has a version number" do
     expect(Twiddle::VERSION).not_to be nil
@@ -1007,11 +1009,11 @@ RSpec.describe Twiddle do
       end
 
       it "opens upward and shows the selected option" do
-        expect(open_list(150)).to eq([[6, 12], [7, 34], [8, 56], [9, 78]])
+        expect(open_list(150)).to eq([[6, 14], [7, 36], [8, 58], [9, 80]])
       end
 
       it "opens downward when the options fit there" do
-        expect(open_list(300, options: [8, 9])).to eq([[8, 122], [9, 144]])
+        expect(open_list(300, options: [8, 9])).to eq([[8, 124], [9, 146]])
       end
 
       it "scrolls to the first and the last option" do
@@ -1048,7 +1050,7 @@ RSpec.describe Twiddle do
 
     it "shows the selected option at first and selects the option that is clicked" do
       step
-      expect(rows).to eq([[6, 30], [7, 52], [8, 74], [9, 96]])
+      expect(rows).to eq([[6, 32], [7, 54], [8, 76], [9, 98]])
       step({ type: :mouse_press, x: 20, y: 60 })
       step({ type: :mouse_release, x: 20, y: 60 })
 
@@ -1062,7 +1064,7 @@ RSpec.describe Twiddle do
       position = below
       wheel = ->(dy) { step({ type: :mouse_move, x: 20, y: 60 }, { type: :scroll, dy: dy }) }
       wheel.call(1000)
-      expect(rows).to eq([[1, 30], [2, 52], [3, 74], [4, 96]])
+      expect(rows).to eq([[1, 32], [2, 54], [3, 76], [4, 98]])
       wheel.call(-1000)
       expect(rows.map(&:first)).to eq([17, 18, 19, 20])
       wheel.call(-1000)
@@ -1097,6 +1099,33 @@ RSpec.describe Twiddle do
     end
   end
 
+  it "places text by the height of its font" do
+    tall = Class.new(SimpleDelegator) { def ascent = 14; def line_height = 18 }.new(Glyphic.default)
+    [Glyphic.default, tall].each do |font|
+      ui = Twiddle::Context.new(font: font)
+      value, span = 0, 0..10
+      draw = lambda do |*events|
+        ui.frame(events: events) do |g|
+          g.button("button")
+          value = g.slider("slider", value, 0..10)
+          span = g.range_slider("range", span, 0..10)
+          g.label("below")
+        end
+      end
+      draw.call
+      commands = ui.draw_list.commands
+      top = commands.select { |command| command[0] == :text }.to_h { |command| [command[1][/\A[a-z]+/], command[3]] }
+      bars = commands.select { |command| command[0] == :fill_rect && command[4] == 4 }.map { |command| command[2] }.uniq
+      expect(top["button"] - commands.find { |command| command[0] == :fill_rect }[2]).to eq((22 - font.ascent) / 2)
+      expect(bars.length).to eq(2)
+      expect(bars[0]).to be_between(top["slider"] + font.line_height, top["range"] - 4)
+      expect(bars[1]).to be_between(top["range"] + font.line_height, top["below"] - 4)
+
+      draw.call({ type: :mouse_press, x: 80, y: bars[0] + 3 })
+      expect(value).to be_positive
+    end
+  end
+
   describe "tabs" do
     let(:ui) { Twiddle::Context.new }
     let(:changes) { [] }
@@ -1117,7 +1146,7 @@ RSpec.describe Twiddle do
 
     it "returns the clicked tab and marks it" do
       expect(step("Scene")).to eq("Scene")
-      expect(placed("Scene", "Camera", "Stats", "below")).to eq([["Scene", 16, 35], ["Camera", 64, 35], ["Stats", 118, 35], ["below", 8, 58]])
+      expect(placed("Scene", "Camera", "Stats", "below")).to eq([["Scene", 16, 37], ["Camera", 64, 37], ["Stats", 118, 37], ["below", 8, 58]])
       step("Scene", { type: :mouse_press, x: 70, y: 40 })
       expect(step("Scene", { type: :mouse_release, x: 70, y: 40 })).to eq("Camera")
       expect(changes).to eq(["Camera"])
@@ -1136,7 +1165,7 @@ RSpec.describe Twiddle do
 
     it "wraps tabs that do not fit in the window" do
       step("Scene", width: 130)
-      expect(placed("Scene", "Camera", "Stats", "below")).to eq([["Scene", 16, 35], ["Camera", 64, 35], ["Stats", 16, 59], ["below", 8, 82]])
+      expect(placed("Scene", "Camera", "Stats", "below")).to eq([["Scene", 16, 37], ["Camera", 64, 37], ["Stats", 16, 61], ["below", 8, 82]])
       step("Scene", { type: :mouse_press, x: 20, y: 60 }, width: 130)
       expect(step("Scene", { type: :mouse_release, x: 20, y: 60 }, width: 130)).to eq("Stats")
     end
