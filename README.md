@@ -128,7 +128,9 @@ when it changes. The block of a button runs after a click.
 <code>indent</code>, <code>unindent</code>, and <code>columns</code> arrange the widgets, and
 <code>tooltip(text)</code> explains the widget before it. A label is also the ID
 of its widget. Add a suffix that starts with <code>##</code>, which is not shown,
-to use the same label twice.
+to use the same label twice. In a loop, <code>push_id(item)</code> does the same for
+all widgets up to <code>pop_id</code>. With a block, <code>push_id</code> and
+<code>indent</code> end after it.
 
 ### Disabled widgets
 

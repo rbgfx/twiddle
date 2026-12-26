@@ -566,7 +566,18 @@ module Twiddle
       @disabled = previous
     end
 
-    def push_id(value) = @ids.push(value)
+    # With a block, pop_id is not needed.
+    def push_id(value)
+      @ids.push(value)
+      return unless block_given?
+
+      begin
+        yield self
+      ensure
+        pop_id
+      end
+    end
+
     def pop_id = @ids.pop
 
     def button(label, width: nil, height: 22)
@@ -1092,9 +1103,17 @@ module Twiddle
       advance(amount)
     end
 
+    # With a block, unindent is not needed.
     def indent(amount = 20)
       @cursor[0] += amount
       @line_x += amount
+      return unless block_given?
+
+      begin
+        yield self
+      ensure
+        unindent(amount)
+      end
     end
 
     def unindent(amount = 20)

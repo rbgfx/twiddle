@@ -1176,6 +1176,21 @@ RSpec.describe Twiddle do
     end
   end
 
+  it "ends indent and push_id after their block" do
+    ui = Twiddle::Context.new
+    ids = []
+    ui.frame do |g|
+      g.indent(15) { |inner| inner.label("a") }
+      g.label("b")
+      2.times { |index| g.push_id(index) { g.button("same"); ids << g.instance_variable_get(:@ids).id("same") } }
+      expect { g.indent(9) { raise "stop" } }.to raise_error("stop")
+      g.label("c")
+    end
+    left = ui.draw_list.commands.select { |command| command.first == :text }.to_h { |command| command[1, 2] }
+    expect(left.values_at("a", "b", "c")).to eq([left["b"] + 15, left["b"], left["b"]])
+    expect(ids.uniq.length).to eq(2)
+  end
+
   it "returns to the left margin after same_line" do
     ui = Twiddle::Context.new
     ui.frame do |g|
