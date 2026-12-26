@@ -102,6 +102,7 @@ end
 | <code>checkbox(label, value)</code> | <code>true</code> or <code>false</code> |
 | <code>radio(label, selected, value)</code> | the selected value; draw one for each value |
 | <code>slider(label, value, range)</code> | a number, or an Integer if <code>value</code> is one; a click with Control or Command opens a text field; <code>logarithmic: true</code> suits ranges such as <code>20..20_000</code> |
+| <code>range_slider(label, low..high, range)</code> | a Range with two ends that the user drags, of Integers if both ends are |
 | <code>drag(label, value, speed: 1.0, range: nil)</code> | a number |
 | <code>input_number(label, value, range:, step: nil)</code> | a number |
 | <code>input_text(label, value)</code>, <code>text_area(label, value)</code> | a String |

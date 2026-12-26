@@ -683,6 +683,37 @@ RSpec.describe Twiddle do
     expect { ui.frame { |g| g.slider("n", 1, 0..10, logarithmic: true) } }.to raise_error(ArgumentError, "a logarithmic slider needs a range above 0")
   end
 
+  it "drags both ends of a range slider" do
+    ui = Twiddle::Context.new
+    value = 20..80
+    changes = []
+    drag = lambda do |*xs|
+      xs.each_with_index do |x, index|
+        ui.frame(events: [{ type: index.zero? ? :mouse_press : :mouse_move, x: x, y: 9 }]) { |g| value = g.range_slider("age", value, 0..100, width: 200) { |range| changes << range } }
+      end
+      ui.frame(events: [{ type: :mouse_release, x: xs.last, y: 9 }]) { |g| value = g.range_slider("age", value, 0..100, width: 200) }
+      value
+    end
+    ui.frame { |g| expect(g.range_slider("age", value, 0..100, width: 200) { |range| changes << range }).to eq(20..80) }
+    expect(changes).to be_empty
+    expect(ui.draw_list.commands.find { |command| command.first == :text }[1]).to eq("age: 20 - 80")
+
+    expect(drag.call(38, 60)).to eq(30..80)
+    expect(changes).to eq([19..80, 30..80])
+    expect(drag.call(162, 500)).to eq(30..100)
+    # The lower end passes the upper one and becomes it.
+    value = 30..50
+    expect(drag.call(60, 100, 140)).to eq(50..70)
+    # Two ends at the same place come apart in both directions.
+    value = 100..100
+    expect(drag.call(199, 100)).to eq(50..100)
+    value = 0..0
+    expect(drag.call(1, 100)).to eq(0..50)
+
+    ui.frame { |g| expect(g.range_slider("x", 0.25..7, 0.5..2.0)).to eq(0.5..2.0) }
+    expect { ui.frame { |g| g.range_slider("x", 1..2, 3..3) } }.to raise_error(ArgumentError, "slider range must increase")
+  end
+
   it "keeps slider labels clear of the previous widget" do
     ui = Twiddle::Context.new
     ui.frame do |g|

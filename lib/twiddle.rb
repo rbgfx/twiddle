@@ -779,6 +779,43 @@ module Twiddle
       value
     end
 
+    # Two handles on one rail. A handle that is dragged past the other one takes its place.
+    def range_slider(label, value, range, width: fit(160))
+      minimum, maximum = range.begin.to_f, range.end.to_f
+      raise ArgumentError, "slider range must increase" unless maximum > minimum
+      original = [value.begin, value.end]
+      id = @ids.id(label)
+      claim_id(id)
+      x, y = @cursor
+      hovered = hit?(x, y, width, 18)
+      mark_hover(id) if hovered
+      ends = original.map { |number| number.to_f.clamp(minimum, maximum) }
+      offsets = ends.map { |number| (number - minimum) / (maximum - minimum) * width }
+      if hovered && @input.mouse_pressed
+        @active = id
+        @range_handle = @input.x - x < offsets.sum / 2 ? 0 : 1
+      end
+      if @active == id && @input.mouse_down
+        ends[@range_handle] = minimum + (@input.x - x).clamp(0, width).to_f / width * (maximum - minimum)
+        if ends[0] > ends[1]
+          ends.reverse!
+          @range_handle = 1 - @range_handle
+        end
+        offsets = ends.map { |number| (number - minimum) / (maximum - minimum) * width }
+      end
+      ends = ends.map(&:round) if original.all?(Integer)
+      caption = captioned(label, ends.map { |number| number.round(decimals(maximum - minimum)) }.join(" - "))
+      text(caption, x, y)
+      left, right = offsets.map(&:round)
+      @draw_list.fill_rect(x, y + 12, width, 4, color(:slider))
+      @draw_list.fill_rect(x + left, y + 12, right - left, 4, color(:accent))
+      [left, right].each { |offset| @draw_list.fill_rect(x + offset - 1, y + 10, 3, 8, color(:text)) }
+      advance(24, [width, text_width(caption)].max)
+      value = Range.new(*ends)
+      yield(value) if block_given? && ends != original
+      value
+    end
+
     def input_number(label, value, range:, step: nil, width: fit(180))
       original = value
       raise ArgumentError, "numeric input range must increase" unless range.end > range.begin

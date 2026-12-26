@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Add `range_slider`, whose two ends the user drags to choose a range.
+
 ## [0.6.0] - 2026-12-25
 
 - Add `slider(..., logarithmic: true)` for frequencies, learning rates, and other values that span several powers of ten.
