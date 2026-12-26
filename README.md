@@ -111,7 +111,7 @@ end
 | <code>menu("File" => ["Save", "Quit"])</code> | the option that was just picked, or <code>nil</code> |
 | <code>collapsing_header(label)</code> | <code>true</code> while open; the block draws its widgets |
 | <code>tree_node(label, open: false, selected: false)</code> | <code>true</code> after a click; the block draws the rows below it |
-| <code>label(text)</code>, <code>progress_bar(value)</code>, <code>plot_lines(label, values)</code>, <code>plot_bars(label, values)</code> | no value to keep; <code>progress_bar</code> takes 0 to 1, and the plots take <code>minimum:</code> and <code>maximum:</code> to keep their scale |
+| <code>label(text, wrap: false, color: nil)</code>, <code>progress_bar(value)</code>, <code>plot_lines(label, values)</code>, <code>plot_bars(label, values)</code> | no value to keep; <code>wrap: true</code> continues long text in the next line; <code>progress_bar</code> takes 0 to 1, and the plots take <code>minimum:</code> and <code>maximum:</code> to keep their scale |
 | <code>image(source, width: nil, height: nil)</code> | no value to keep; draws a <code>Tessel::Image</code>, no wider than its window |
 
 Every widget with a value also accepts a block, and calls it with the new value

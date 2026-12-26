@@ -1504,6 +1504,45 @@ RSpec.describe Twiddle do
     expect(pasted).to eq(["shared", ""])
   end
 
+  it "wraps labels, colors them, and makes room for every line" do
+    ui = Twiddle::Context.new
+    image = Tessel::Image.new(220, 220)
+    text = "The scene has no light. Add one, or raise the ambient light."
+    draw = lambda do |disabled: false, **options|
+      ui.frame { |g| g.window("w", x: 0, y: 0, width: 160, height: 200) { g.disabled(disabled) { g.label(text, **options) }; g.label("next") } }
+      ui.render(image)
+      ui.draw_list.commands.select { |command| command.first == :text }.drop(1)
+    end
+
+    plain = draw.call
+    wrapped = draw.call(wrap: true, color: "#ff8000")
+    lines = wrapped.first[1].split("\n")
+    expect([plain.first[1], lines.join(" "), wrapped.first.last]).to eq([text, text, [255, 128, 0, 255]])
+    expect(lines.length).to be > 1
+    expect(lines.map { |line| Glyphic.default.measure(line).first }.max).to be <= 144
+    expect(wrapped.last[3] - plain.last[3]).to eq((lines.length - 1) * Glyphic.default.line_height)
+    expect(draw.call(color: "#ff8000", disabled: true).first.last).not_to eq([255, 128, 0, 255])
+  end
+
+  it "keeps tooltips inside of the image" do
+    ui = Twiddle::Context.new(theme: { tooltip: [1, 2, 3] })
+    image = Tessel::Image.new(200, 100)
+    tip = "Writes the picture into a file and closes the window when it is done."
+    box = lambda do |x, y, text|
+      3.times do
+        ui.frame(events: [{ type: :mouse_move, x:, y: }]) { |g| g.window("w", x: 0, y: 0, width: 200, height: 100) { 3.times { |row| g.button("b#{row}", width: 180); g.tooltip(text, delay: 0) } } }
+        image.clear([0, 0, 0, 255])
+        ui.render(image)
+      end
+      places = image.bytes.unpack("N*").each_index.select { |place| image[place % 200, place / 200] == [1, 2, 3, 255] }.map { |place| place.divmod(200) }
+      [places.map(&:last).minmax, places.map(&:first).minmax]
+    end
+
+    expect(box.call(20, 40, "short").map(&:first)).to eq([28, 48])
+    (left, right), (top, bottom) = box.call(180, 90, tip)
+    expect([left, right, top, bottom]).to match([be >= 0, 199, be > 20, be < 90])
+  end
+
   it "shows tooltips only after the hover delay" do
     ui = Twiddle::Context.new
     draw_tooltip = lambda do |delta|

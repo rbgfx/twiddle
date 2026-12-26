@@ -307,7 +307,8 @@ module Twiddle
     COLUMN_GAP = 8
     MINIMUM_WINDOW = [80, 66].freeze
     GRIP = 10
-    private_constant :LocalClipboard, :TILE_BYTES, :COLUMN_GAP, :MINIMUM_WINDOW, :GRIP
+    TOOLTIP_WIDTH = 300
+    private_constant :LocalClipboard, :TILE_BYTES, :COLUMN_GAP, :MINIMUM_WINDOW, :GRIP, :TOOLTIP_WIDTH
 
     attr_reader :input, :draw_list
 
@@ -546,9 +547,13 @@ module Twiddle
     end
     private :draw_window_edge
 
-    def label(value)
-      text(value, @cursor[0], @cursor[1])
-      advance(24, text_width(value))
+    # Text behind the edge of the window is cut off, or continues in the next line with wrap.
+    def label(value, wrap: false, color: nil)
+      value = wrap ? wrapped(value, content_right - @cursor[0]) : value.to_s
+      color &&= Tessel::Color.pack(color).bytes
+      color = pale(color) if color && @disabled
+      @draw_list.text(value, @cursor[0], @cursor[1], color || self.color(:text))
+      advance(24 + value.count("\n") * @font.line_height, text_width(value))
       nil
     end
 
@@ -1023,10 +1028,16 @@ module Twiddle
       raise ArgumentError, "tooltip delay must not be negative" if delay.negative?
       return false unless @widget_hovered && @hover_id == @hot && @time - @hover_since >= delay
 
+      value = wrapped(value, [TOOLTIP_WIDTH, (@view_width || Float::INFINITY) - 12].min)
+      width = text_width(value) + 12
+      height = 20 + value.count("\n") * @font.line_height
       x = @input.x + 8
       y = @input.y + 8
-      @overlay.fill_rect(x, y, text_width(value) + 12, 20, color(:tooltip))
-      @overlay.text(value.to_s, x + 6, y + 4, color(:text))
+      x = [@view_width - width, 0].max if @view_width && x + width > @view_width
+      # Above the pointer, which would cover the text.
+      y = [@input.y - height - 4, 0].max if @view_height && y + height > @view_height
+      @overlay.fill_rect(x, y, width, height, color(:tooltip))
+      @overlay.text(value, x + 6, y + 4, color(:text))
       true
     end
 
@@ -1303,6 +1314,11 @@ module Twiddle
         start += paragraph.length + 1
         lines
       end
+    end
+
+    def wrapped(value, limit)
+      value = value.to_s
+      wrapped_lines(value, limit).map { |first, last| value[first...last].rstrip }.join("\n")
     end
 
     # Breaks before the word that does not fit, or inside of it if it is wider than a line. Spaces may hang over the edge.
@@ -1616,9 +1632,10 @@ module Twiddle
 
         @theme[key] = Tessel::Color.pack(value).bytes.freeze
       end
-      window = @theme[:window]
-      @pale_theme = @theme.transform_values { |color| [*color.first(3).zip(window).map { |pair| pair.sum / 2 }, color[3]] }
+      @pale_theme = @theme.transform_values { |color| pale(color) }
     end
+
+    def pale(color) = [*color.first(3).zip(@theme[:window]).map { |pair| pair.sum / 2 }, color[3]]
 
     def color(key)
       (@disabled ? @pale_theme : @theme).fetch(key)
