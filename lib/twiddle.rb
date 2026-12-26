@@ -431,7 +431,8 @@ module Twiddle
     private :block_all_but
 
     # A modal window stays in front of all others, which do not react while it is drawn. It opens in the center.
-    def window(title, x: nil, y: nil, width: 240, height: 200, modal: false)
+    # With on_close, the title has a button that calls it. The program then stops drawing the window.
+    def window(title, x: nil, y: nil, width: 240, height: 200, modal: false, on_close: nil)
       x ||= modal && @view_width ? [((@view_width - width) / 2).floor, 0].max : 10
       y ||= modal && @view_height ? [((@view_height - height) / 2).floor, 0].max : 10
       state = (@windows[title] ||= { title: title, x: x, y: y, width: width, height: height, cursor: 0, scroll_y: 0, content_height: 0 })
@@ -443,7 +444,9 @@ module Twiddle
       command_start = @draw_list.commands.length
       covered = over_popup? || @blocked
       title_hit = point_in_rect?(@input.x, @input.y, [state[:x], state[:y], state[:width], 22])
-      collapse_hit = !modal && point_in_rect?(@input.x, @input.y, [state[:x] + state[:width] - 18, state[:y], 18, 22])
+      close_hit = on_close && point_in_rect?(@input.x, @input.y, [state[:x] + state[:width] - 18, state[:y], 18, 22])
+      collapse_x = state[:x] + state[:width] - (on_close ? 36 : 18)
+      collapse_hit = !modal && point_in_rect?(@input.x, @input.y, [collapse_x, state[:y], 18, 22])
       if @window_drag == state && (@input.mouse_down || @input.mouse_released)
         horizontal, vertical = @input.x - state[:drag_offset_x], @input.y - state[:drag_offset_y]
         if state[:resizing]
@@ -461,7 +464,9 @@ module Twiddle
       if @input.mouse_pressed && !covered && top_at_point.equal?(state)
         @window_order.delete(state)
         @window_order << state
-        if collapse_hit
+        if close_hit
+          on_close.call
+        elsif collapse_hit
           state[:collapsed] = !state[:collapsed]
         elsif (title_hit || grip_hit) && @window_drag.nil?
           @window_drag = state
@@ -484,9 +489,10 @@ module Twiddle
       @draw_list.fill_rect(0, 0, @view_width, @view_height, color(:shade)) if modal && @view_width
       @draw_list.fill_rect(state[:x], state[:y], state[:width], visible_height(state), color(:window))
       @draw_list.fill_rect(state[:x], state[:y], state[:width], 22, color(:title))
-      text_within(visible_label(title), state[:x] + 8, state[:y] + text_top, state[:x] + state[:width] - (modal ? 8 : 22))
-      @draw_list.fill_rect(state[:x] + state[:width] - 14, state[:y] + 10, 7, 1, color(:text)) unless modal
-      @draw_list.fill_rect(state[:x] + state[:width] - 11, state[:y] + 7, 1, 7, color(:text)) if state[:collapsed]
+      text_within(visible_label(title), state[:x] + 8, state[:y] + text_top, modal ? collapse_x + 10 : collapse_x - 4)
+      @draw_list.fill_rect(collapse_x + 4, state[:y] + 10, 7, 1, color(:text)) unless modal
+      @draw_list.fill_rect(collapse_x + 7, state[:y] + 7, 1, 7, color(:text)) if state[:collapsed]
+      draw_cross(state[:x] + state[:width] - 14, state[:y] + 7) if on_close
       previous = @cursor
       previous_last_y = @last_y
       previous_line_x = @line_x
@@ -523,6 +529,12 @@ module Twiddle
       @interaction_clip = previous_interaction_clip if defined?(previous_interaction_clip)
       @columns = previous_columns if defined?(previous_columns)
     end
+
+    def draw_cross(x, y)
+      @draw_list.line(x, y, x + 6, y + 6, color(:text))
+      @draw_list.line(x + 6, y, x, y + 6, color(:text))
+    end
+    private :draw_cross
 
     # A layout can come from a larger image. The user needs a part of the title to drag the window back.
     def keep_title_in_view(state)

@@ -165,6 +165,20 @@ File.write("layout.json", JSON.pretty_generate(ui.layout))
 
 A window whose place is outside of the image moves back until its title is visible.
 
+### Close a window
+
+The button in the title folds a window. Pass <code>on_close:</code> for a second one that
+closes it. The program keeps whether the window is open:
+
+~~~ruby
+help = true
+
+ui.frame(events: []) do |g|
+  g.window("Scene") { help = true if g.button("help") }
+  g.window("Help", x: 260, on_close: -> { help = false }) { g.label("Drag to turn the scene.") } if help
+end
+~~~
+
 ### Dialogs
 
 A window with <code>modal: true</code> stays in front of all others and shades

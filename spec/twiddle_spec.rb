@@ -1176,6 +1176,42 @@ RSpec.describe Twiddle do
     end
   end
 
+  it "calls on_close for a click on the button in the title" do
+    [false, true].each do |modal|
+      ui = Twiddle::Context.new
+      open = true
+      closed = 0
+      draw = lambda do |*events|
+        ui.frame(events: events) do |g|
+          g.window("Help", x: 10, y: 10, width: 200, height: 80, modal: modal, on_close: -> { open = false; closed += 1 }) { g.label("text") } if open
+        end
+      end
+      draw.call
+      # The button that folds the window has moved to the left.
+      draw.call({ type: :mouse_press, x: 182, y: 20 })
+      draw.call({ type: :mouse_release, x: 182, y: 20 })
+      expect([open, ui.layout["Help"]["collapsed"]]).to eq([true, !modal])
+      draw.call({ type: :mouse_press, x: 200, y: 20 })
+      expect([open, closed, ui.layout["Help"].values_at("x", "y")]).to eq([false, 1, [10, 10]])
+      draw.call({ type: :mouse_release, x: 200, y: 20 })
+      expect([closed, ui.draw_list.commands]).to eq([1, []])
+    end
+  end
+
+  it "does not close a window behind another one" do
+    ui = Twiddle::Context.new
+    closed = false
+    draw = lambda do |*events|
+      ui.frame(events: events) do |g|
+        g.window("Back", x: 10, y: 10, on_close: -> { closed = true }) {}
+        g.window("Front", x: 100, y: 0) {}
+      end
+    end
+    draw.call
+    draw.call({ type: :mouse_press, x: 240, y: 20 })
+    expect(closed).to be(false)
+  end
+
   it "ends indent and push_id after their block" do
     ui = Twiddle::Context.new
     ids = []
