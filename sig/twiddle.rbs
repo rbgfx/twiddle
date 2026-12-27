@@ -26,7 +26,7 @@ module Twiddle
     def radio: [T] (String label, T? selected, T value) ?{ (T value) -> untyped } -> T?
     def combo: [T] (String label, T? value, Array[T] options, ?width: Numeric) ?{ (T value) -> untyped } -> T?
     def slider: (String label, Numeric value, Range[untyped] range, ?width: Numeric, ?logarithmic: bool) ?{ (Numeric value) -> untyped } -> Numeric
-    def range_slider: (String label, Range[untyped] | Array[Numeric] value, Range[untyped] range, ?width: Numeric) ?{ (untyped value) -> untyped } -> untyped
+    def range_slider: (String label, Range[Numeric] value, Range[untyped] range, ?width: Numeric) ?{ (Range[Numeric] value) -> untyped } -> Range[Numeric]
     def input_number: (String label, Numeric value, range: Range[untyped], ?step: Numeric?, ?width: Numeric) ?{ (Numeric value) -> untyped } -> Numeric
     def drag: (String label, Numeric value, ?speed: Numeric, ?range: Range[untyped]?, ?width: Numeric) ?{ (Numeric value) -> untyped } -> Numeric
     def progress_bar: (Numeric value, ?width: Numeric) -> untyped
