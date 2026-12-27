@@ -83,7 +83,8 @@ module Twiddle
     end
 
     def reset
-      @x = @y = 0
+      # Outside of the image, so that no widget looks hovered before the mouse has moved.
+      @x = @y = -1
       @mouse_down = @mouse_pressed = @mouse_released = false
       @scroll_x = @scroll_y = 0
       @chars = +""
@@ -1059,6 +1060,11 @@ module Twiddle
       raise ArgumentError, "tooltip delay must not be negative" if delay.negative?
       return false unless @widget_hovered && @hover_id == @hot && @time - @hover_since >= delay
 
+      draw_tooltip(value)
+      true
+    end
+
+    def draw_tooltip(value)
       value = wrapped(value, [TOOLTIP_WIDTH, (@view_width || Float::INFINITY) - 12].min)
       width = text_width(value) + 12
       height = 20 + value.count("\n") * @font.line_height
@@ -1069,8 +1075,8 @@ module Twiddle
       y = [@input.y - height - 4, 0].max if @view_height && y + height > @view_height
       @overlay.fill_rect(x, y, width, height, color(:tooltip))
       @overlay.text(value, x + 6, y + 4, color(:text))
-      true
     end
+    private :draw_tooltip
 
     def same_line(x = nil)
       @cursor[1] = @last_y if @last_y
@@ -1160,6 +1166,15 @@ module Twiddle
         y2 = y + height - right_ratio * height
         @draw_list.line(x1, y1, x2, y2, color(:plot))
       end
+      if hit?(x, y, width, height)
+        index = ((@input.x - x) * (values.length - 1).fdiv(width)).round
+        value = values[index]
+        if value.to_f.finite?
+          dot_y = y + height - ((value - minimum).to_f / span).clamp(0, 1) * height
+          @draw_list.fill_rect(x + index * width / [values.length - 1, 1].max - 2, dot_y.round - 2, 5, 5, color(:text))
+          draw_tooltip(plotted(value, span))
+        end
+      end
       advance_past_caption(label, height + 4, width)
     end
 
@@ -1175,12 +1190,14 @@ module Twiddle
       row = ->(value) { y + height - ((value.clamp(minimum, maximum) - minimum).to_f / span * height).round }
       base = row.call(0)
       gap = width / [values.length, 1].max >= 3 ? 1 : 0
+      hovered = (@input.x - x).to_i * values.length / width if hit?(x, y, width, height)
       values.each_with_index do |value, index|
         next unless value.to_f.finite?
 
         left, right = [index, index + 1].map { |edge| x + edge * width / values.length }
         top, bottom = [base, row.call(value)].minmax
-        @draw_list.fill_rect(left, top, [right - left - gap, 1].max, bottom - top, color(:plot)) if bottom > top
+        @draw_list.fill_rect(left, top, [right - left - gap, 1].max, bottom - top, color(index == hovered ? :text : :plot)) if bottom > top
+        draw_tooltip(plotted(value, span)) if index == hovered
       end
       advance_past_caption(label, height + 4, width)
     end
@@ -1490,6 +1507,8 @@ module Twiddle
 
     # Three decimals, or as many as show three digits of a smaller size.
     def decimals(size) = size.zero? ? 3 : [3, 2 - Math.log10(size.abs).floor].max
+
+    def plotted(value, span) = (value.is_a?(Integer) ? value : value.to_f.round(decimals(span))).to_s
 
     def captioned(label, value)
       caption = visible_label(label)

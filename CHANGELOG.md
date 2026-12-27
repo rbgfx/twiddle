@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show the value under the mouse in `plot_lines` and `plot_bars`.
+- Treat no widget as hovered before the mouse has moved. A widget at the top left of the image was.
 - Center text in buttons, titles, and fields, whatever the font. Text of the built-in font was too high.
 - Keep the bars of sliders below their captions. They covered the lower part of the text with fonts taller than 12 pixels.
 - Close windows and dialogs with a button in the title: `window("Help", on_close: -> { help = false })`.

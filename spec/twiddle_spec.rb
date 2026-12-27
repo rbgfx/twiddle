@@ -123,6 +123,26 @@ RSpec.describe Twiddle do
     expect { ui.frame { |g| g.plot_lines("bad", [1, 0], minimum: 2, maximum: 1) } }.to raise_error(ArgumentError)
   end
 
+  it "shows the value of a plot under the mouse" do
+    ui = Twiddle::Context.new(theme: { tooltip: [1, 2, 3], text: [250, 0, 0] })
+    texts = lambda do |plot, x, y, values, **options|
+      ui.frame(events: [{ type: :mouse_move, x: x, y: y }]) do |g|
+        g.window("load", x: 0, y: 0, width: 200, height: 120) { g.public_send(plot, "##load", values, width: 100, height: 40, **options) }
+      end
+      ui.draw_list.commands.select { |command| command.first == :text }.map { |command| command[1] } - ["load"]
+    end
+    left, top = 8, 30
+
+    expect(texts.call(:plot_bars, left + 30, top + 10, [16, 18, 15, 22])).to eq(["18"])
+    marked = ui.draw_list.commands.select { |command| command.first == :fill_rect && command[5].first(3) == [250, 0, 0] }
+    expect(marked.map { |command| command[1] }).to include(left + 25)
+    expect(texts.call(:plot_bars, left + 30, top + 10, [16, Float::NAN, 15, 22])).to eq([])
+    expect(texts.call(:plot_lines, left + 52, top + 10, [0.5, 1 / 3r, 2])).to eq(["0.333"])
+    expect(texts.call(:plot_lines, left + 95, top + 10, [0.5, 1 / 3r, 2])).to eq(["2"])
+    expect(texts.call(:plot_lines, left + 50, top + 10, [7])).to eq(["7"])
+    expect(texts.call(:plot_lines, left + 50, 110, [1, 2])).to eq([])
+  end
+
   it "plots bars from zero" do
     ui = Twiddle::Context.new
     bars = lambda do |values, **options|
