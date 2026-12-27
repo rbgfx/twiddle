@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.9.0] - 2026-12-28
 
 - Explain a value in the place of the options or the range of a widget. `combo` showed the options as its value.
 - Add `Twiddle::LIGHT_THEME`, dark letters on pale windows, for `theme:`.
