@@ -14,7 +14,10 @@ module Twiddle
       end
 
       def frame(events: @window.poll_events_raw)
-        @ui.frame(events: events) { |context| yield context }
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        delta_time = now - (@shown_at || now)
+        @shown_at = now
+        @ui.frame(events: events, delta_time: delta_time) { |context| yield context }
       end
 
       # Tell whether the program should ignore the mouse or the keyboard in this frame.

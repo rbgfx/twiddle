@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Move by words in text fields with Option or Control and Left or Right, delete a word with Backspace or Delete, and do the same up to the ends of the line with Command.
+- Select a word with two clicks and all of the text, or a paragraph in a text area, with three.
+- Measure the time between frames in `Twiddle::RBGL.attach`, so that tooltips appear after half a second at any frame rate.
 - Open a list of commands with a right click on a widget with `context_menu(%w[Rename Delete])`.
 - Ignore the right and the middle mouse button in other widgets. On macOS, the right one clicked them.
 - Show the value under the mouse in `plot_lines` and `plot_bars`.

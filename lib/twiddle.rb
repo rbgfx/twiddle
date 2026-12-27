@@ -162,12 +162,17 @@ module Twiddle
   # The selection lies between the anchor and the cursor.
   class TextEdit
     HISTORY = 100
-    private_constant :HISTORY
+    # Chinese and Japanese text has no spaces, so there a word ends where the kind of characters changes.
+    WORD = /[\p{Han}々]+|\p{Hiragana}+|[\p{Katakana}ー]+|[[[:alnum:]]\p{M}_&&[^\p{Han}\p{Hiragana}\p{Katakana}ー々]]+/
+    # The seconds and the distance within which another click selects more.
+    CLICK_TIME = 0.4
+    CLICK_DISTANCE = 4
+    private_constant :HISTORY, :WORD, :CLICK_TIME, :CLICK_DISTANCE
 
-    attr_reader :value, :cursor
-    # press is where a drag started, goal is the column that Up and Down keep, and shown is the cursor that the scroll
-    # position follows. wrap is the width of a text area, and nil in a field.
-    attr_accessor :scroll, :press, :goal, :shown, :wrap, :password
+    attr_reader :value, :cursor, :press
+    # goal is the column that Up and Down keep, and shown is the cursor that the scroll position follows.
+    # wrap is the width of a text area, and nil in a field.
+    attr_accessor :scroll, :goal, :shown, :wrap, :password
 
     def initialize(value)
       @value = value
@@ -205,6 +210,31 @@ module Twiddle
     def move(position, extend: false) = select(extend ? @anchor || @cursor : nil, position)
     def select_all = select(0, @value.length)
 
+    # One click places the cursor, two in a row select a word, and three a line. Returns their number.
+    def click(position, time, x, y)
+      last, last_x, last_y = @clicked
+      again = last && time - last <= CLICK_TIME && (x - last_x).abs <= CLICK_DISTANCE && (y - last_y).abs <= CLICK_DISTANCE
+      @clicked = [time, x, y]
+      @clicks = again ? [@clicks + 1, 3].min : 1
+      @press = position
+      select(*range_at(position))
+      @clicks
+    end
+
+    # Selects from the last click to this position, by words or lines after several clicks.
+    def drag(position)
+      @clicked = nil unless position == @press
+      start, now = range_at(@press), range_at(position)
+      position < @press ? select(start.last, now.first) : select(start.first, now.last)
+    end
+
+    # The start of the word before the cursor (-1), or the end of the one after it (1).
+    def word_end(direction)
+      return words.map(&:first).select { |first| first < @cursor }.max || 0 if direction.negative?
+
+      words.map(&:last).find { |last| last > @cursor } || @value.length
+    end
+
     # Typing one word is one step. So is deleting several characters in a row.
     def insert(text)
       first, = selection
@@ -226,6 +256,14 @@ module Twiddle
       replace(first, first + 1, "", :delete) if first.between?(0, @value.length - 1)
     end
 
+    # Deletes the selection, or else the text between the cursor and the position.
+    def delete_to(position)
+      return paste("") if selected?
+
+      @step = nil
+      replace(*[position, @cursor].minmax, "", nil)
+    end
+
     def undo = travel(@past, @future)
     def redo = travel(@future, @past)
 
@@ -240,6 +278,26 @@ module Twiddle
 
     private
 
+    # The first and the last position of each word. A password shows nothing about its words.
+    def words
+      return [[0, @value.length]] if @password
+
+      @value.enum_for(:scan, WORD).map { Regexp.last_match.offset(0) }
+    end
+
+    # The cursor position, the word, or the text between two line breaks, which is all of it in a field.
+    def range_at(position)
+      case @clicks
+      when 1 then [position, position]
+      when 2
+        words.find { |first, last| position.between?(first, last - 1) } || words.find { |_, last| position == last } ||
+          [position, position + (@value[position] == "\n" ? 0 : 1)]
+      else
+        first = position.zero? ? 0 : (@value.rindex("\n", position - 1) || -1) + 1
+        [first, @value.index("\n", position) || @value.length]
+      end
+    end
+
     def replace(first, last, text, step)
       return if first == last && text.empty?
 
@@ -250,7 +308,7 @@ module Twiddle
       @future.clear
       @value = @value[0, first] + text + @value[last..]
       @cursor = first + text.length
-      @anchor = @goal = nil
+      @anchor = @goal = @clicked = nil
       @step = step
     end
 
@@ -1025,16 +1083,16 @@ module Twiddle
       mark_hover(id) if hovered
       if hovered && @input.mouse_pressed
         @focus = @active = id
-        edit.press = position_at(edit, x, y, line_height)
-        edit.move(wrap || @previous_focus == id ? edit.press : edit.value.length)
+        clicks = edit.click(position_at(edit, x, y, line_height), @time, @input.x, @input.y)
+        edit.move(edit.value.length) if clicks == 1 && !wrap && @previous_focus != id
       elsif @focus == id && @active == id
         position = position_at(edit, x, y, line_height)
-        edit.select(edit.press, position) if position != edit.press || edit.selected?
+        edit.drag(position) if position != edit.press || edit.selected?
       end
       if @focus == id
         @wants_keyboard = true
         while (key, text, modifiers, shortcut = @input.keystrokes.shift)
-          edit_text(edit, key, text, modifiers.include?(:shift), shortcut, height / line_height)
+          edit_text(edit, key, text, modifiers, shortcut, height / line_height)
           break unless @focus == id && @focus_step.nil?
         end
       end
@@ -1307,7 +1365,8 @@ module Twiddle
       @draw_list.pop_clip
     end
 
-    def edit_text(edit, key, text, extend, shortcut, page)
+    def edit_text(edit, key, text, modifiers, shortcut, page)
+      extend = modifiers.include?(:shift)
       case shortcut
       when :select_all then return edit.select_all
       when :undo then return extend ? edit.redo : edit.undo
@@ -1331,6 +1390,8 @@ module Twiddle
       return edit.insert("\n") if key == :enter && edit.wrap
 
       edit.move(edit.cursor) if %i[enter escape tab].include?(key)
+      return if edit_words(edit, key, modifiers, extend)
+
       first, last = edit.selection
       stepping = extend || !edit.selected?
       case key
@@ -1348,6 +1409,21 @@ module Twiddle
       when :tab then @focus_step = extend ? -1 : 1
       else edit.insert(text) unless text.empty?
       end
+    end
+
+    # Option, or Control outside of macOS, moves and deletes by words, and Command by lines. Returns whether the key does that.
+    def edit_words(edit, key, modifiers, extend)
+      direction = { left: -1, backspace: -1, right: 1, delete: 1 }[key]
+      return unless direction
+
+      position = if modifiers.intersect?(%i[alt option control]) then edit.word_end(direction)
+                 elsif modifiers.intersect?(%i[command meta super])
+                   direction.negative? ? lines_of(edit)[line_of(edit)].first : line_end(edit, line_of(edit))
+                 end
+      return unless position
+
+      %i[left right].include?(key) ? edit.move(position, extend: extend) : edit.delete_to(position)
+      true
     end
 
     def move_line(edit, distance, extend)

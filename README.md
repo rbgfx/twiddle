@@ -336,7 +336,10 @@ The label appears to the right of the field. Start the label with
 A click focuses a field and puts the cursor at the end of the text. A click on
 the focused field moves the cursor. Left, Right, Home, End, Backspace, and
 Delete edit the text. Drag the mouse, or hold Shift with Left, Right, Home, or
-End, to select a part of the text. Tab and Shift-Tab move between the fields of
+End, to select a part of the text. Two clicks select a word, and three the whole
+text, or a paragraph in a text area. With Option, or Control outside of macOS,
+Left and Right move by words, and Backspace and Delete remove a word. With
+Command they do the same up to the start or the end of the line. Tab and Shift-Tab move between the fields of
 the current frame. Enter and Escape leave the field.
 <code>wants_keyboard?</code> is true while a field has focus.
 

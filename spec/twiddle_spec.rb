@@ -561,6 +561,7 @@ RSpec.describe Twiddle do
       type({ key: :enter })
       expect(selected.call).to be(false)
       drag.([:mouse_press, 1], [:mouse_release, 1])
+      ui.frame(delta_time: 1) { |g| fields(g, 180) }
       drag.([:mouse_press, 1], [:mouse_move, 2], [:mouse_move, 1], [:mouse_release, 1])
       expect(type({ char: "y" })).to eq("My!")
     end
@@ -609,8 +610,72 @@ RSpec.describe Twiddle do
 
     it "places the cursor where a focused field is clicked" do
       click(5, 5)
+      ui.frame(delta_time: 1) { |g| fields(g, 180) }
       click(5, 5)
       expect(type({ char: "x" })).to eq("xab")
+    end
+
+    it "moves and deletes by words, and by lines with Command" do
+      { "two  words_1, 三つの単語" => [[:alt, :left, 17], [:option, :left, 15], [:control, :left, 14], [:alt, :left, 5], [:alt, :right, 12], [:alt, :right, 15]],
+        "a b" => [[:command, :left, 0], [:meta, :right, 3], [:control, :left, 2], [:super, :left, 0]] }.each do |value, steps|
+        type({ key: :escape })
+        texts["a"] = value
+        ui.frame(delta_time: 1) { |g| fields(g, 180) }
+        click(150, 5)
+        steps.each do |modifier, key, position|
+          type({ key: key, modifiers: [modifier] })
+          expect(type({ char: "|" }).index("|")).to eq(position), "#{modifier} #{key} in #{value}"
+          type({ key: :backspace })
+        end
+      end
+
+      type({ key: :escape })
+      texts["a"] = "one two three"
+      click(5, 5)
+      expect(type({ key: :backspace, char: "\x7F", modifiers: [:alt] })).to eq("one two ")
+      expect(type({ key: :left, modifiers: [:control, :shift] }, { char: "2" })).to eq("one 2")
+      expect(type({ key: :z, char: "z", modifiers: [:command] }, { key: :z, char: "z", modifiers: [:command] })).to eq("one two three")
+      expect(type({ key: :left, modifiers: [:command] }, { key: :delete, modifiers: [:control] })).to eq(" two three")
+      expect(type({ key: :right, modifiers: [:command] }, { key: :backspace, modifiers: [:command] })).to eq("")
+    end
+
+    it "selects a word with two clicks and everything with three" do
+      texts["a"] = "one two"
+      width = ->(text) { 5 + Glyphic.default.text_width(text) }
+      click(5, 5)
+      2.times { click(width.("one t"), 5) }
+      expect(type({ char: "2" })).to eq("one 2")
+      ui.frame(delta_time: 1) { |g| fields(g, 180) }
+      3.times { click(5, 5) }
+      expect(type({ char: "x" })).to eq("x")
+
+      # A drag that starts with two clicks selects whole words.
+      type({ key: :escape })
+      texts["a"] = "one two three"
+      ui.frame(delta_time: 1) { |g| fields(g, 180) }
+      click(width.("one t"), 5)
+      ui.frame(events: [{ type: :mouse_press, x: width.("one t"), y: 5 }]) { |g| fields(g, 180) }
+      ui.frame(events: [{ type: :mouse_move, x: width.("o"), y: 5 }]) { |g| fields(g, 180) }
+      ui.frame(events: [{ type: :mouse_release, x: width.("o"), y: 5 }]) { |g| fields(g, 180) }
+      expect(type({ char: "x" })).to eq("x three")
+
+      # Slow clicks, and clicks on two places, are single ones.
+      type({ key: :escape })
+      texts["a"] = "one two"
+      2.times do
+        ui.frame(delta_time: 1) { |g| fields(g, 180) }
+        click(5, 5)
+      end
+      click(width.("one t"), 5)
+      expect(type({ char: "x" })).to eq("one txwo")
+    end
+
+    it "does not show where the words of a password end" do
+      draw = ->(*events) { ui.frame(events: events) { |g| texts["a"] = g.input_text("a", texts["a"], password: true) } }
+      texts["a"] = "my secret"
+      draw.({ type: :mouse_press, x: 5, y: 5 }, { type: :mouse_release, x: 5, y: 5 })
+      draw.({ type: :key_press, key: :backspace, modifiers: [:alt] })
+      expect(texts["a"]).to eq("")
     end
 
     it "types into the next field what follows a Tab in the same frame" do
