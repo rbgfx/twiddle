@@ -133,6 +133,19 @@ to use the same label twice. In a loop, <code>push_id(item)</code> does the same
 all widgets up to <code>pop_id</code>. With a block, <code>push_id</code> and
 <code>indent</code> end after it.
 
+### Colors
+
+<code>theme:</code> changes the colors. <code>Twiddle::LIGHT_THEME</code> suits pale programs, and
+<code>theme</code> replaces single colors at any time, also inside of <code>frame</code>:
+
+~~~ruby
+ui = Twiddle::Context.new(theme: Twiddle::LIGHT_THEME)
+ui.theme(accent: "#e11d48")
+~~~
+
+<code>ui.theme.keys</code> lists the names, and <code>ui.theme(Twiddle::DEFAULT_THEME)</code> returns to the
+dark colors.
+
 ### Disabled widgets
 
 <code>disabled</code> draws the widgets of its block paler, and they ignore the

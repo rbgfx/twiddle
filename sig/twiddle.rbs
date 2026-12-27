@@ -1,5 +1,7 @@
 module Twiddle
   VERSION: String
+  DEFAULT_THEME: Hash[Symbol, Array[Integer]]
+  LIGHT_THEME: Hash[Symbol, Array[Integer]]
 
   class Error < StandardError
   end

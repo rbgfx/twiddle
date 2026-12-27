@@ -14,6 +14,14 @@ module Twiddle
     separator: [100, 105, 120, 255], tooltip: [20, 24, 32, 245], plot: [120, 200, 240, 255],
     progress_background: [60, 64, 75, 255], shade: [0, 0, 0, 130]
   }.transform_values(&:freeze).freeze
+  # Dark letters on pale windows, for `theme:`.
+  LIGHT_THEME = {
+    window: [246, 247, 250, 245], title: [220, 225, 234, 255], text: [28, 34, 46, 255],
+    button: [216, 221, 231, 255], button_hover: [192, 206, 230, 255], slider: [176, 184, 198, 255],
+    accent: [72, 150, 226, 255], input: [255, 255, 255, 255], progress: [98, 190, 128, 255],
+    separator: [188, 194, 206, 255], tooltip: [255, 255, 255, 250], plot: [28, 116, 196, 255],
+    progress_background: [216, 221, 231, 255], shade: [40, 46, 60, 90]
+  }.transform_values(&:freeze).freeze
 
   class Input
     SHORTCUT_MODIFIERS = %i[control command meta super].freeze

@@ -7,6 +7,17 @@ RSpec.describe Twiddle do
     expect(Twiddle::VERSION).not_to be nil
   end
 
+  it "has a light theme with readable text" do
+    brightness = ->(color) { color.first(3).zip([0.2126, 0.7152, 0.0722]).sum { |channel, share| (channel / 255.0)**2.2 * share } }
+    ui = Twiddle::Context.new(theme: Twiddle::LIGHT_THEME)
+    text = brightness.(ui.theme[:text])
+
+    expect(Twiddle::LIGHT_THEME.keys).to match_array(Twiddle::DEFAULT_THEME.keys)
+    contrasts = %i[window title button button_hover slider accent input progress tooltip].map { |key| (brightness.(ui.theme[key]) + 0.05) / (text + 0.05) }
+    expect(contrasts).to all(be > 4.5)
+    expect(ui.theme(Twiddle::DEFAULT_THEME).theme).to eq(Twiddle::Context.new.theme)
+  end
+
   it "applies and updates theme colors" do
     ui = Twiddle::Context.new(theme: { window: "#010203" })
     ui.frame { |g| g.window("theme") { g.label("ready") } }
