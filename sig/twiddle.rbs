@@ -42,8 +42,8 @@ module Twiddle
     def push_id: (untyped value) ?{ (Context gui) -> untyped } -> untyped
     def pop_id: () -> untyped
     def tree_node: (String label, ?open: bool, ?selected: untyped) ?{ (Context gui) -> untyped } -> bool
-    def input_text: (String label, untyped value, ?width: Numeric) ?{ (String value) -> untyped } -> String
-    def text_area: (String label, untyped value, ?rows: Integer, ?width: Numeric) ?{ (String value) -> untyped } -> String
+    def input_text: (String label, untyped value, ?width: Numeric, ?hint: String?, ?password: boolish) ?{ (String value) -> untyped } -> String
+    def text_area: (String label, untyped value, ?rows: Integer, ?width: Numeric, ?hint: String?) ?{ (String value) -> untyped } -> String
     def color_edit: (String label, Array[Numeric] value, ?alpha: bool, ?width: Numeric) ?{ (Array[Numeric] value) -> untyped } -> Array[Numeric]
     def columns: (Integer | Array[Numeric?] widths) { (Context gui) -> untyped } -> untyped
     def next_column: () -> untyped

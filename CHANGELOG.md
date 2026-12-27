@@ -6,6 +6,7 @@
 - Keep the bars of sliders below their captions. They covered the lower part of the text with fonts taller than 12 pixels.
 - Close windows and dialogs with a button in the title: `window("Help", on_close: -> { help = false })`.
 - Let `indent` and `push_id` take a block. The block was ignored, and its widgets did not appear.
+- Show what to enter in an empty text field or text area with `hint:`, and hide what is typed with `input_text(label, value, password: true)`.
 - Describe the whole public API in the RBS signatures. `window`, `slider`, `checkbox`, and others were missing.
 
 ## [0.8.0] - 2026-12-26

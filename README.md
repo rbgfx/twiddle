@@ -327,6 +327,15 @@ End, to select a part of the text. Tab and Shift-Tab move between the fields of
 the current frame. Enter and Escape leave the field.
 <code>wants_keyboard?</code> is true while a field has focus.
 
+<code>hint:</code> shows a pale text while a field or a text area is empty.
+<code>password: true</code> shows a star for each character, and does not let
+the user copy the text:
+
+~~~ruby
+name = ui.input_text("User", name, hint: "name@example.com")
+secret = ui.input_text("Password", secret, password: true)
+~~~
+
 Command or Control with C, X, V, and A copies, cuts, pastes, and selects the
 text. Copy and cut take the selection, or the whole field when nothing is
 selected. Command or Control with Z takes back the last change, and with Shift-Z

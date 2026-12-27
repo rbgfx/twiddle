@@ -462,6 +462,35 @@ RSpec.describe Twiddle do
       expect(type({ key: :v, char: "√", modifiers: [:option] })).to eq("abab√")
     end
 
+    it "shows a hint while a field is empty" do
+      drawn = lambda do |value, method = :input_text, **options|
+        ui.frame { |g| g.public_send(method, "##a", value, hint: "a hint in two lines", **options) }
+        ui.draw_list.commands.filter_map { |command| command[1] if command.first == :text && !command[1].empty? }
+      end
+
+      expect(drawn.call("")).to eq(["a hint in two lines"])
+      expect(drawn.call("x")).to eq(["x"])
+      expect(drawn.call("", :text_area, width: 90).length).to be > 1
+    end
+
+    it "hides a password from the screen and the clipboard" do
+      clipboard = Struct.new(:clipboard_text).new("old")
+      field = Twiddle::Context.new(clipboard: clipboard)
+      text = "secret"
+      draw = ->(*events) { field.frame(events: events) { |g| text = g.input_text("##a", text, password: true) } }
+      draw.call({ type: :mouse_press, x: 5, y: 5 }, { type: :mouse_release, x: 5, y: 5 })
+      draw.call(*[{ char: "!" }, shortcut(:c), shortcut(:a), shortcut(:x)].map { |event| { type: :key_press, **event } })
+
+      expect([text, clipboard.clipboard_text]).to eq(["secret!", "old"])
+      expect(field.draw_list.commands.filter_map { |command| command[1] if command.first == :text }).to eq(["*******"])
+
+      # The mouse finds the characters by the places of the stars.
+      star = Glyphic.default.measure("*").first
+      draw.call({ type: :mouse_press, x: 4 + 2 * star, y: 5 }, { type: :mouse_release, x: 4 + 2 * star, y: 5 })
+      draw.call({ type: :key_press, char: "-" })
+      expect(text).to eq("se-cret!")
+    end
+
     it "uses the clipboard that the program supplies" do
       clipboard = Struct.new(:clipboard_text).new("1\n2\t\xFF3")
       field = Twiddle::Context.new(clipboard: clipboard)

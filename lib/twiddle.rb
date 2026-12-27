@@ -163,7 +163,7 @@ module Twiddle
     attr_reader :value, :cursor
     # press is where a drag started, goal is the column that Up and Down keep, and shown is the cursor that the scroll
     # position follows. wrap is the width of a text area, and nil in a field.
-    attr_accessor :scroll, :press, :goal, :shown, :wrap
+    attr_accessor :scroll, :press, :goal, :shown, :wrap, :password
 
     def initialize(value)
       @value = value
@@ -184,6 +184,9 @@ module Twiddle
       @anchor = @step = nil
       @cursor = [@cursor, value.length].min
     end
+
+    # What the field shows, which is as long as the value.
+    def masked = @password ? "*" * @value.length : @value
 
     def selection = [@anchor || @cursor, @cursor].minmax
     def selected? = !@anchor.nil? && @anchor != @cursor
@@ -969,17 +972,20 @@ module Twiddle
       channels
     end
 
-    def input_text(label, value, width: fit(180), &block) = text_widget(label, value, width, 22, 16, &block)
+    # The hint appears while the field is empty. A password shows a star for each character and cannot be copied.
+    def input_text(label, value, width: fit(180), hint: nil, password: false, &block)
+      text_widget(label, value, width, 22, 16, hint: hint, password: password, &block)
+    end
 
     # Edits text of several lines, and wraps the ones that are wider than the area.
-    def text_area(label, value, rows: 6, width: fit(180), &block)
+    def text_area(label, value, rows: 6, width: fit(180), hint: nil, &block)
       raise ArgumentError, "text area rows must be positive" unless rows.positive?
 
       line_height = @font.line_height + 4
-      text_widget(label, value, width, rows * line_height + 8, line_height, wrap: [width - 12, 1].max, &block)
+      text_widget(label, value, width, rows * line_height + 8, line_height, wrap: [width - 12, 1].max, hint: hint, &block)
     end
 
-    def text_widget(label, value, width, height, line_height, wrap: nil)
+    def text_widget(label, value, width, height, line_height, wrap: nil, hint: nil, password: false)
       id = @ids.id(label)
       claim_id(id)
       x, y = @cursor
@@ -987,6 +993,7 @@ module Twiddle
       edit = (@text_edits[id] ||= TextEdit.new(original))
       edit.load(original) unless @focus == id
       edit.wrap = wrap
+      edit.password = password
       @text_fields << id unless @disabled || @blocked
       hovered = hit?(x, y, width, height)
       mark_hover(id) if hovered
@@ -1009,6 +1016,7 @@ module Twiddle
       @draw_list.push_clip(x, y, width, height)
       focused = @focus == id
       wrap ? scroll_area(edit, x, y, width, height, line_height, hovered, focused) : scroll_field(edit, width - 8, focused)
+      draw_hint(hint.to_s, x, y, line_height, wrap) if hint && edit.value.empty?
       draw_lines(edit, x, y, height, line_height, focused)
       @draw_list.pop_clip
       advance_past_caption(label, height + 4, width)
@@ -1263,6 +1271,8 @@ module Twiddle
       when :undo then return extend ? edit.redo : edit.undo
       when :redo then return edit.redo
       when :copy, :cut
+        return if edit.password
+
         copied = edit.selected? || edit.wrap ? edit.selected_text : edit.value
         return if copied.empty?
 
@@ -1326,7 +1336,7 @@ module Twiddle
 
     def position_in(edit, line, offset)
       first = lines_of(edit)[line].first
-      first + column_at(edit.value[first...line_end(edit, line)], offset)
+      first + column_at(edit.masked[first...line_end(edit, line)], offset)
     end
 
     # Returns the position in the text that is nearest to the mouse.
@@ -1392,7 +1402,7 @@ module Twiddle
     def scroll_field(edit, width, focused)
       return edit.scroll = 0 unless focused
 
-      cursor_x = text_width(edit.value[0, edit.cursor])
+      cursor_x = text_width(edit.masked[0, edit.cursor])
       edit.scroll = [[edit.scroll, cursor_x - width].max, cursor_x].min
     end
 
@@ -1412,6 +1422,11 @@ module Twiddle
       @draw_list.fill_rect(x + width - 4, y + edit.scroll * height / content, 4, [height * height / content, 4].max, color(:slider))
     end
 
+    def draw_hint(hint, x, y, line_height, wrap)
+      lines = wrap ? wrapped(hint, wrap).lines(chomp: true) : [hint]
+      lines.each_with_index { |line, index| @draw_list.text(line, x + 4, y + (wrap ? 5 + index * line_height : text_top), pale(color(:text))) }
+    end
+
     def draw_lines(edit, x, y, height, line_height, focused)
       left, top = edit.wrap ? [x + 4, y + 5 - edit.scroll] : [x + 4 - edit.scroll, y + 5]
       lines = lines_of(edit)
@@ -1421,14 +1436,14 @@ module Twiddle
       lines[visible].each.with_index(visible.begin) do |(first, last), index|
         line_top = top + index * line_height
         if selected && selected[0] <= last && selected[1] > first
-          from, to = selected.map { |position| text_width(edit.value[first...position.clamp(first, last)]) }
+          from, to = selected.map { |position| text_width(edit.masked[first...position.clamp(first, last)]) }
           to += 4 if selected[1] > last && lines[index + 1]&.first != last
           @draw_list.fill_rect(left + from, line_top - 2, to - from, line_height, color(:button_hover))
         end
-        text(edit.value[first...last], left, edit.wrap ? line_top : y + text_top)
+        text(edit.masked[first...last], left, edit.wrap ? line_top : y + text_top)
         next unless index == cursor_line
 
-        cursor_x = left + text_width(edit.value[first...edit.cursor])
+        cursor_x = left + text_width(edit.masked[first...edit.cursor])
         @draw_list.line(cursor_x, line_top - 1, cursor_x, line_top + line_height - 2, color(:text))
       end
     end
