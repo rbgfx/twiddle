@@ -1,6 +1,9 @@
 module Twiddle
   VERSION: String
-  # See the writing guide of rbs: https://github.com/ruby/rbs#guides
+
+  class Error < StandardError
+  end
+
   class Context
     def initialize: (?font: untyped, ?scale: Numeric, ?debug: bool, ?theme: Hash[Symbol, untyped], ?clipboard: untyped) -> void
     def layout: () -> Hash[String, Hash[String, untyped]]
@@ -8,8 +11,36 @@ module Twiddle
     def wants_mouse?: () -> bool
     def wants_mouse_at?: (Numeric x, Numeric y) -> bool
     def wants_keyboard?: () -> bool
+    # The mouse and the keys of this frame, and what it draws.
+    attr_reader input: untyped
+    attr_reader draw_list: untyped
+    # Changes colors, or returns all of them without arguments.
+    def theme: () -> Hash[Symbol, untyped]
+             | (?Hash[Symbol, untyped]? values, **untyped overrides) -> self
+    def frame: (?events: Array[untyped], ?delta_time: Numeric) ?{ (Context gui) -> untyped } -> untyped
+    def render: (Tessel::Image image) -> untyped
+    def window: (String title, ?x: Numeric?, ?y: Numeric?, ?width: Numeric, ?height: Numeric, ?modal: bool, ?on_close: untyped) { (Context gui) -> untyped } -> untyped
     def label: (untyped value, ?wrap: bool, ?color: untyped) -> nil
     def button: (String label, ?width: Numeric?, ?height: Numeric) ?{ () -> untyped } -> bool
+    def checkbox: (String label, untyped value) ?{ (bool value) -> untyped } -> boolish
+    def radio: [T] (String label, T? selected, T value) ?{ (T value) -> untyped } -> T?
+    def combo: [T] (String label, T? value, Array[T] options, ?width: Numeric) ?{ (T value) -> untyped } -> T?
+    def slider: (String label, Numeric value, Range[untyped] range, ?width: Numeric, ?logarithmic: bool) ?{ (Numeric value) -> untyped } -> Numeric
+    def range_slider: (String label, Range[untyped] | Array[Numeric] value, Range[untyped] range, ?width: Numeric) ?{ (untyped value) -> untyped } -> untyped
+    def input_number: (String label, Numeric value, range: Range[untyped], ?step: Numeric?, ?width: Numeric) ?{ (Numeric value) -> untyped } -> Numeric
+    def drag: (String label, Numeric value, ?speed: Numeric, ?range: Range[untyped]?, ?width: Numeric) ?{ (Numeric value) -> untyped } -> Numeric
+    def progress_bar: (Numeric value, ?width: Numeric) -> untyped
+    def plot_lines: (String label, Array[Numeric] values, ?height: Numeric, ?width: Numeric, ?minimum: Numeric?, ?maximum: Numeric?) -> untyped
+    def plot_bars: (String label, Array[Numeric] values, ?height: Numeric, ?width: Numeric, ?minimum: Numeric?, ?maximum: Numeric?) -> untyped
+    def collapsing_header: (String label, ?open: bool) ?{ (Context gui) -> untyped } -> boolish
+    def tooltip: (untyped value, ?delay: Numeric) -> untyped
+    def separator: () -> untyped
+    def spacing: (?Numeric amount) -> untyped
+    def same_line: (?Numeric? x) -> untyped
+    def indent: (?Numeric amount) ?{ (Context gui) -> untyped } -> untyped
+    def unindent: (?Numeric amount) -> untyped
+    def push_id: (untyped value) ?{ (Context gui) -> untyped } -> untyped
+    def pop_id: () -> untyped
     def tree_node: (String label, ?open: bool, ?selected: untyped) ?{ (Context gui) -> untyped } -> bool
     def input_text: (String label, untyped value, ?width: Numeric) ?{ (String value) -> untyped } -> String
     def text_area: (String label, untyped value, ?rows: Integer, ?width: Numeric) ?{ (String value) -> untyped } -> String
@@ -21,5 +52,23 @@ module Twiddle
     def menu: [T] (Hash[String, Array[T]] menus) ?{ (T option) -> untyped } -> T?
     def tabs: [T] (String label, T? value, Array[T] options) ?{ (T value) -> untyped } -> T?
     def list_box: [T] (String label, T? value, Array[T] options, ?rows: Integer, ?width: Numeric) ?{ (T value) -> untyped } -> T?
+  end
+
+  # Loaded by twiddle/rbgl.
+  module RBGL
+    def self.attach: (untyped window, ?font: untyped, ?scale: Numeric) -> Attachment
+
+    class Attachment
+      attr_reader ui: Context
+      def frame: (?events: Array[untyped]) ?{ (Context gui) -> untyped } -> untyped
+      def wants_mouse?: () -> bool
+      def wants_keyboard?: () -> bool
+      def render_to: (?Tessel::Image? image) -> untyped
+    end
+  end
+end
+
+module Tessel
+  class Image
   end
 end
