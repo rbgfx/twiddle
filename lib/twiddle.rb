@@ -1367,6 +1367,7 @@ module Twiddle
 
     def edit_text(edit, key, text, modifiers, shortcut, page)
       extend = modifiers.include?(:shift)
+      key = { left: :right, right: :left }.fetch(key, key) if leftward?(edit.masked[Range.new(*lines_of(edit)[line_of(edit)], true)])
       case shortcut
       when :select_all then return edit.select_all
       when :undo then return extend ? edit.redo : edit.undo
@@ -1431,7 +1432,7 @@ module Twiddle
 
       lines = lines_of(edit)
       line = line_of(edit)
-      goal = edit.goal || text_width(edit.value[lines[line].first...edit.cursor])
+      goal = edit.goal || offset_of(edit.value[Range.new(*lines[line], true)], edit.cursor - lines[line].first)
       target = line + distance
       target = target.clamp(0, lines.length - 1) if distance.abs > 1
       position = if target.negative? then 0
@@ -1507,9 +1508,10 @@ module Twiddle
     def break_places(paragraph)
       return {} if paragraph.ascii_only?
 
-      characters = paragraph.chars
+      # Glyphic would join Arabic letters to fewer characters.
+      characters = paragraph.gsub(/[\p{Arabic}\p{Hebrew}]/, "a").chars
       place = 0
-      Glyphic::Layout.lines(paragraph, @font, width: 0, wrap: :word).reject(&:empty?).to_h do |part|
+      Glyphic::Layout.lines(characters.join, @font, width: 0, wrap: :word).reject(&:empty?).to_h do |part|
         place += 1 until place >= characters.length || characters[place] == part[0]
         first = place
         place += part.length
@@ -1520,7 +1522,7 @@ module Twiddle
     def scroll_field(edit, width, focused)
       return edit.scroll = 0 unless focused
 
-      cursor_x = text_width(edit.masked[0, edit.cursor])
+      cursor_x = offset_of(edit.masked, edit.cursor)
       edit.scroll = [[edit.scroll, cursor_x - width].max, cursor_x].min
     end
 
@@ -1553,21 +1555,34 @@ module Twiddle
       visible = edit.wrap ? (edit.scroll / line_height).floor..((edit.scroll + height) / line_height).floor : 0..0
       lines[visible].each.with_index(visible.begin) do |(first, last), index|
         line_top = top + index * line_height
+        line = edit.masked[first...last]
         if selected && selected[0] <= last && selected[1] > first
-          from, to = selected.map { |position| text_width(edit.masked[first...position.clamp(first, last)]) }
+          from, to = selected.map { |position| offset_of(line, position.clamp(first, last) - first) }.minmax
           to += 4 if selected[1] > last && lines[index + 1]&.first != last
           @draw_list.fill_rect(left + from, line_top - 2, to - from, line_height, color(:button_hover))
         end
-        text(edit.masked[first...last], left, edit.wrap ? line_top : y + text_top)
+        text(line, left, edit.wrap ? line_top : y + text_top)
         next unless index == cursor_line
 
-        cursor_x = left + text_width(edit.masked[first...edit.cursor])
+        cursor_x = left + offset_of(line, edit.cursor - first)
         @draw_list.line(cursor_x, line_top - 1, cursor_x, line_top + line_height - 2, color(:text))
       end
     end
 
-    # Returns the position between two characters that is nearest to this distance from the start of the text.
+    # Arabic and Hebrew run to the left. A line that has other letters or numbers as well is measured as if all of it ran to the right.
+    def leftward?(text)
+      !text.ascii_only? && text.match?(/[\p{Arabic}\p{Hebrew}]/) && !text.match?(/[\p{L}\p{N}&&[^\p{Arabic}\p{Hebrew}]]/) && Glyphic.const_defined?(:RightToLeft)
+    end
+
+    # The distance of a position in the text from its left end.
+    def offset_of(text, length)
+      width = text_width(text[0, length])
+      leftward?(text) ? text_width(text) - width : width
+    end
+
+    # Returns the position between two characters that is nearest to this distance from the left end of the text.
     def column_at(text, offset)
+      offset = text_width(text) - offset if leftward?(text)
       after = (0..text.length).bsearch { |length| text_width(text[0, length]) >= offset } || text.length
       return after if after.zero? || text_width(text[0, after]) - offset < offset - text_width(text[0, after - 1])
 

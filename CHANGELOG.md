@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Put the cursor, the selection, and clicks at the right place in Arabic and Hebrew text, which Glyphic 0.8 draws from right to left. In a line that mixes them with other scripts, the places are not exact.
 - Move by words in text fields with Option or Control and Left or Right, delete a word with Backspace or Delete, and do the same up to the ends of the line with Command.
 - Select a word with two clicks and all of the text, or a paragraph in a text area, with three.
 - Measure the time between frames in `Twiddle::RBGL.attach`, so that tooltips appear after half a second at any frame rate.

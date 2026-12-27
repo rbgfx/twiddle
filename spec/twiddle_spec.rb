@@ -639,6 +639,22 @@ RSpec.describe Twiddle do
       expect(type({ key: :right, modifiers: [:command] }, { key: :backspace, modifiers: [:command] })).to eq("")
     end
 
+    it "puts the cursor where text from right to left is drawn" do
+      skip "needs Glyphic 0.8" unless Glyphic.const_defined?(:RightToLeft)
+
+      texts["a"] = "\u05D0\u05D1 \u05D2"
+      click(5, 5)
+      ui.frame(delta_time: 1) { |g| fields(g, 180) }
+      click(5 + Glyphic.default.text_width(texts["a"]), 5)
+      expect(type({ char: "x" }).index("x")).to eq(0)
+      type({ key: :backspace })
+      expect(type({ key: :left }, { char: "x" }).index("x")).to eq(1)
+      type({ key: :backspace })
+      expect(type({ key: :left, modifiers: [:alt] }, { char: "x" }).index("x")).to eq(2)
+      # Other letters turn the line, and the keys with it.
+      expect(type({ key: :left }, { key: :backspace })).to eq("\u05D0x \u05D2")
+    end
+
     it "selects a word with two clicks and everything with three" do
       texts["a"] = "one two"
       width = ->(text) { 5 + Glyphic.default.text_width(text) }
