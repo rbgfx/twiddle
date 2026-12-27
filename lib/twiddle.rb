@@ -769,6 +769,7 @@ module Twiddle
     end
 
     def combo(label, value, options, width: fit(160))
+      require_options("combo", options)
       id = @ids.id("#{label}##combo")
       x, y = @cursor
       original = value
@@ -881,6 +882,7 @@ module Twiddle
     private :draw_options
 
     def list_box(label, value, options, rows: 6, width: fit(160))
+      require_options("list_box", options)
       raise ArgumentError, "list box rows must be positive" unless rows.positive?
       original = value
       id = @ids.id("#{label}##list")
@@ -911,6 +913,7 @@ module Twiddle
     end
 
     def tabs(label, value, options)
+      require_options("tabs", options)
       original = value
       value = options.first unless options.include?(value)
       hovered = false
@@ -935,6 +938,7 @@ module Twiddle
     end
 
     def slider(label, value, range, width: fit(160), logarithmic: false)
+      require_range("slider", range)
       minimum, maximum = range.begin.to_f, range.end.to_f
       raise ArgumentError, "slider range must increase" unless maximum > minimum
       raise ArgumentError, "a logarithmic slider needs a range above 0" if logarithmic && minimum <= 0
@@ -970,6 +974,7 @@ module Twiddle
 
     # Two handles on one rail. A handle that is dragged past the other one takes its place.
     def range_slider(label, value, range, width: fit(160))
+      require_range("range_slider", range)
       minimum, maximum = range.begin.to_f, range.end.to_f
       raise ArgumentError, "slider range must increase" unless maximum > minimum
       original = [value.begin, value.end]
@@ -1006,6 +1011,7 @@ module Twiddle
     end
 
     def input_number(label, value, range:, step: nil, width: fit(180))
+      require_range("input_number", range)
       original = value
       raise ArgumentError, "numeric input range must increase" unless range.end > range.begin
       raise ArgumentError, "numeric input step must be positive" if step && step.to_f <= 0
@@ -1836,6 +1842,14 @@ module Twiddle
       @active = nil if @active == id
       @focus = nil if @focus == id
       @popup = @popup_rect = nil if @popup&.fetch(:id) == id
+    end
+
+    def require_options(name, options)
+      raise ArgumentError, "#{name} takes the value first and then its options, such as %w[small large], got #{options.inspect}" unless options.respond_to?(:map)
+    end
+
+    def require_range(name, range)
+      raise ArgumentError, "#{name} takes the value first and then its range, such as 0..10, got #{range.inspect}" unless range.is_a?(Range)
     end
 
     def set_theme(values)

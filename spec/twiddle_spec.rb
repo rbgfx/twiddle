@@ -18,6 +18,16 @@ RSpec.describe Twiddle do
     expect(ui.theme(Twiddle::DEFAULT_THEME).theme).to eq(Twiddle::Context.new.theme)
   end
 
+  it "explains a value in the place of the options or the range" do
+    ui = Twiddle::Context.new
+    ui.frame do |g|
+      g.window("w") do
+        %i[tabs combo list_box].each { |name| expect { g.public_send(name, "size", %w[a b], "a") }.to raise_error(ArgumentError, /\A#{name} takes the value first and then its options, .* got "a"\z/) }
+        %i[slider range_slider].each { |name| expect { g.public_send(name, "size", 0..5, 3) }.to raise_error(ArgumentError, /\A#{name} takes the value first and then its range, .* got 3\z/) }
+      end
+    end
+  end
+
   it "applies and updates theme colors" do
     ui = Twiddle::Context.new(theme: { window: "#010203" })
     ui.frame { |g| g.window("theme") { g.label("ready") } }
