@@ -1203,7 +1203,8 @@ RSpec.describe Twiddle do
 
   it "places text by the height of its font" do
     tall = Class.new(SimpleDelegator) { def ascent = 14; def line_height = 18 }.new(Glyphic.default)
-    [Glyphic.default, tall].each do |font|
+    large = Class.new(SimpleDelegator) { def ascent = 30; def line_height = 40 }.new(Glyphic.default)
+    [[Glyphic.default, 22], [tall, 22], [large, 44]].each do |font, row|
       ui = Twiddle::Context.new(font: font)
       value, span = 0, 0..10
       draw = lambda do |*events|
@@ -1218,7 +1219,10 @@ RSpec.describe Twiddle do
       commands = ui.draw_list.commands
       top = commands.select { |command| command[0] == :text }.to_h { |command| [command[1][/\A[a-z]+/], command[3]] }
       bars = commands.select { |command| command[0] == :fill_rect && command[4] == 4 }.map { |command| command[2] }.uniq
-      expect(top["button"] - commands.find { |command| command[0] == :fill_rect }[2]).to eq((22 - font.ascent) / 2)
+      button = commands.find { |command| command[0] == :fill_rect }
+      expect(button[4]).to eq(row)
+      baseline = top["button"] - button[2] + font.ascent
+      expect(baseline - font.glyph("H").bearing_y / 2.0).to be_within(1).of(row / 2)
       expect(bars.length).to eq(2)
       expect(bars[0]).to be_between(top["slider"] + font.line_height, top["range"] - 4)
       expect(bars[1]).to be_between(top["range"] + font.line_height, top["below"] - 4)

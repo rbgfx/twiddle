@@ -329,6 +329,8 @@ module Twiddle
       set_theme(theme)
       @input = Input.new
       @ids = IdStack.new
+      # The height of a title, a button, and other rows of one line. It grows with large fonts.
+      @row = [22, @font.line_height + 4].max
       @draw_list = DrawList.new(@font.line_height)
       @overlay = DrawList.new(@font.line_height)
       @text_layers = {}
@@ -450,10 +452,10 @@ module Twiddle
       @blocked = false if state.equal?(@modal)
       command_start = @draw_list.commands.length
       covered = over_popup? || @blocked
-      title_hit = point_in_rect?(@input.x, @input.y, [state[:x], state[:y], state[:width], 22])
-      close_hit = on_close && point_in_rect?(@input.x, @input.y, [state[:x] + state[:width] - 18, state[:y], 18, 22])
+      title_hit = point_in_rect?(@input.x, @input.y, [state[:x], state[:y], state[:width], @row])
+      close_hit = on_close && point_in_rect?(@input.x, @input.y, [state[:x] + state[:width] - 18, state[:y], 18, @row])
       collapse_x = state[:x] + state[:width] - (on_close ? 36 : 18)
-      collapse_hit = !modal && point_in_rect?(@input.x, @input.y, [collapse_x, state[:y], 18, 22])
+      collapse_hit = !modal && point_in_rect?(@input.x, @input.y, [collapse_x, state[:y], 18, @row])
       if @window_drag == state && (@input.mouse_down || @input.mouse_released)
         horizontal, vertical = @input.x - state[:drag_offset_x], @input.y - state[:drag_offset_y]
         if state[:resizing]
@@ -484,8 +486,8 @@ module Twiddle
       end
       previous_window_interaction = @window_interaction_allowed
       @window_interaction_allowed = top_at_point.nil? || top_at_point.equal?(state)
-      body_height = state[:collapsed] ? 0 : [state[:height] - 22, 0].max
-      body = [state[:x], state[:y] + 22, state[:width], body_height]
+      body_height = state[:collapsed] ? 0 : [state[:height] - @row, 0].max
+      body = [state[:x], state[:y] + @row, state[:width], body_height]
       over_list = Array(state[:lists]).any? { |rectangle| point_in_rect?(@input.x, @input.y, rectangle) }
       state[:lists] = []
       if @input.scroll_y != 0 && !covered && !over_list && @window_interaction_allowed && point_in_rect?(@input.x, @input.y, body)
@@ -495,11 +497,11 @@ module Twiddle
       @window_interaction_allowed &&= !grip_hit
       @draw_list.fill_rect(0, 0, @view_width, @view_height, color(:shade)) if modal && @view_width
       @draw_list.fill_rect(state[:x], state[:y], state[:width], visible_height(state), color(:window))
-      @draw_list.fill_rect(state[:x], state[:y], state[:width], 22, color(:title))
+      @draw_list.fill_rect(state[:x], state[:y], state[:width], @row, color(:title))
       text_within(visible_label(title), state[:x] + 8, state[:y] + text_top, modal ? collapse_x + 10 : collapse_x - 4)
-      @draw_list.fill_rect(collapse_x + 4, state[:y] + 10, 7, 1, color(:text)) unless modal
-      @draw_list.fill_rect(collapse_x + 7, state[:y] + 7, 1, 7, color(:text)) if state[:collapsed]
-      draw_cross(state[:x] + state[:width] - 14, state[:y] + 7) if on_close
+      @draw_list.fill_rect(collapse_x + 4, state[:y] + icon_top + 10, 7, 1, color(:text)) unless modal
+      @draw_list.fill_rect(collapse_x + 7, state[:y] + icon_top + 7, 1, 7, color(:text)) if state[:collapsed]
+      draw_cross(state[:x] + state[:width] - 14, state[:y] + icon_top + 7) if on_close
       previous = @cursor
       previous_last_y = @last_y
       previous_line_x = @line_x
@@ -507,7 +509,7 @@ module Twiddle
       previous_interaction_clip = @interaction_clip
       previous_columns = @columns
       @columns = nil
-      @cursor = [state[:x] + 8, state[:y] + 30]
+      @cursor = [state[:x] + 8, state[:y] + @row + 8]
       @cursor[1] -= state[:scroll_y]
       @line_x = @cursor[0]
       @last_y = nil
@@ -546,7 +548,7 @@ module Twiddle
     # A layout can come from a larger image. The user needs a part of the title to drag the window back.
     def keep_title_in_view(state)
       state[:x] = state[:x].clamp(40 - state[:width], [@view_width - 40, 40 - state[:width]].max)
-      state[:y] = state[:y].clamp(0, [@view_height - 22, 0].max)
+      state[:y] = state[:y].clamp(0, [@view_height - @row, 0].max)
     end
     private :keep_title_in_view
 
@@ -572,7 +574,7 @@ module Twiddle
       color &&= Tessel::Color.pack(color).bytes
       color = pale(color) if color && @disabled
       @draw_list.text(value, @cursor[0], @cursor[1], color || self.color(:text))
-      advance(24 + value.count("\n") * @font.line_height, text_width(value))
+      advance(@row + 2 + value.count("\n") * @font.line_height, text_width(value))
       nil
     end
 
@@ -599,7 +601,7 @@ module Twiddle
 
     def pop_id = @ids.pop
 
-    def button(label, width: nil, height: 22)
+    def button(label, width: nil, height: @row)
       clicked = draw_button(label, width || fitted_width(label, 6, 100), height, 6)
       yield if clicked && block_given?
       clicked
@@ -614,7 +616,7 @@ module Twiddle
       @active = id if hovered && @input.mouse_pressed
       clicked = @active == id && @input.mouse_released && hovered
       @draw_list.fill_rect(x, y, width, height, hovered ? color(:button_hover) : color(:button))
-      text_within(block_given? ? yield : visible_label(label), x + inset, y + text_top, x + room)
+      text_within(block_given? ? yield : visible_label(label), x + inset, y + text_top(height), x + room)
       advance(height + 2, width)
       clicked
     end
@@ -622,8 +624,9 @@ module Twiddle
 
     def checkbox(label, value)
       x, y = @cursor
-      changed = draw_button("#{label}##checkbox", fitted_width(label, 24, 150), 22, 24)
+      changed = draw_button("#{label}##checkbox", fitted_width(label, 24, 150), @row, 24)
       value = !value if changed
+      y += icon_top
       @draw_list.rect(x + 6, y + 5, 12, 12, color(:text))
       @draw_list.fill_rect(x + 9, y + 8, 6, 6, color(:accent)) if value
       yield(value) if changed && block_given?
@@ -634,7 +637,7 @@ module Twiddle
       id = @ids.id("#{label}##header")
       current = @headers.fetch(id, open)
       x, y = @cursor
-      if draw_button("#{label}##header", fitted_width(label, 24, 200), 22, 24)
+      if draw_button("#{label}##header", fitted_width(label, 24, 200), @row, 24)
         current = !current
         @headers[id] = current
       end
@@ -644,6 +647,7 @@ module Twiddle
     end
 
     def draw_arrow(x, y, open)
+      y += icon_top
       4.times do |step|
         length = 7 - step * 2
         if open
@@ -662,17 +666,17 @@ module Twiddle
       claim_id(id)
       x, y = @cursor
       width = [fitted_width(label, 24, 160), fit(1 << 30)].min
-      hovered = hit?(x, y, width, 22)
+      hovered = hit?(x, y, width, @row)
       mark_hover(id) if hovered
       @active = id if hovered && @input.mouse_pressed
       clicked = @active == id && @input.mouse_released && hovered
       current = block_given? && @headers.fetch(id, open)
       @headers[id] = current = !current if clicked && block_given?
-      @draw_list.fill_rect(x, y, width, 22, color(:button_hover)) if hovered
-      @draw_list.fill_rect(x, y, 3, 22, color(:accent)) if selected
+      @draw_list.fill_rect(x, y, width, @row, color(:button_hover)) if hovered
+      @draw_list.fill_rect(x, y, 3, @row, color(:accent)) if selected
       draw_arrow(x, y, current) if block_given?
       text_within(visible_label(label), x + 24, y + text_top, x + width)
-      advance(22, width)
+      advance(@row, width)
       if current
         begin
           push_id(label)
@@ -688,8 +692,9 @@ module Twiddle
 
     def radio(label, selected, value)
       x, y = @cursor
-      changed = draw_button("#{label}##radio-#{value}", fitted_width(label, 24, 150), 22, 24)
+      changed = draw_button("#{label}##radio-#{value}", fitted_width(label, 24, 150), @row, 24)
       selected = value if changed
+      y += icon_top
       points = [[x + 12, y + 5], [x + 18, y + 11], [x + 12, y + 17], [x + 6, y + 11]]
       points.each_with_index { |point, index| @draw_list.line(*point, *points[index - 1], color(:text)) }
       @draw_list.fill_rect(x + 10, y + 9, 5, 5, color(:accent)) if selected == value
@@ -701,8 +706,8 @@ module Twiddle
       id = @ids.id("#{label}##combo")
       x, y = @cursor
       original = value
-      toggled = draw_button("#{label}##combo", width, 22, 6, room: width - 18) { captioned(label, value) }
-      4.times { |step| @draw_list.fill_rect(x + width - 14 + step, y + 9 + step, 7 - step * 2, 1, color(:text)) }
+      toggled = draw_button("#{label}##combo", width, @row, 6, room: width - 18) { captioned(label, value) }
+      4.times { |step| @draw_list.fill_rect(x + width - 14 + step, y + icon_top + 9 + step, 7 - step * 2, 1, color(:text)) }
       index = popup_list(id, options, value, toggled, x, y, width)
       value = options[index] if index
       yield(value) if block_given? && value != original
@@ -718,7 +723,7 @@ module Twiddle
       cells = menus.keys.zip(ids).map do |name, id|
         x = @cursor[0]
         width = text_width(visible_label(name)) + 16
-        draw_button("#{name}##menu", width, 22, 8)
+        draw_button("#{name}##menu", width, @row, 8)
         # The other lists open without a click while one of them is open.
         toggled = @widget_hovered && (@input.mouse_pressed || (@popup && @popup[:id] != id && ids.include?(@popup[:id])))
         hovered ||= @widget_hovered
@@ -747,7 +752,7 @@ module Twiddle
       id = [@last_id, :context_menu]
       opened = @widget_hovered && @input.right_pressed
       @popup = nil if opened
-      x, y = @popup && @popup[:id] == id ? @popup[:at] : [@input.x, @input.y - 22]
+      x, y = @popup && @popup[:id] == id ? @popup[:at] : [@input.x, @input.y - @row]
       width = options.map { |option| text_width(option) }.max.to_i + 22
       left = @view_width ? [[x, @view_width - width].min, 0].max : x
       index = popup_list(id, options, nil, opened, left, y, width)
@@ -764,21 +769,21 @@ module Twiddle
         @popup[:seen] = true
         top, rows = option_rows(y, options.length)
         @popup[:scroll] -= @input.scroll_y * 20 if over_popup?
-        @popup[:scroll] = @popup[:scroll].clamp(0, (options.length - rows) * 22)
-        first = (@popup[:scroll] / 22).floor
-        index = over_popup? ? first + ((@input.y - @popup_rect[1]) / 22).floor : nil
+        @popup[:scroll] = @popup[:scroll].clamp(0, (options.length - rows) * @row)
+        first = (@popup[:scroll] / @row).floor
+        index = over_popup? ? first + ((@input.y - @popup_rect[1]) / @row).floor : nil
         index = nil unless index && index < options.length
         value = options[index] if index && @input.mouse_pressed
-        @overlay.push_clip(x, top, width, rows * 22)
+        @overlay.push_clip(x, top, width, rows * @row)
         draw_options(@overlay, options, value, index, first, rows, x, top, width)
         @overlay.pop_clip
-        @popup[:rect] = [x, top, width, rows * 22]
+        @popup[:rect] = [x, top, width, rows * @row]
         @popup = nil if toggled || @input.right_pressed || @input.mouse_pressed && @active != id
         index if @input.mouse_pressed
       elsif toggled
         top, rows = option_rows(y, options.length)
-        scroll = ((options.index(value) || 0) - rows + 1) * 22
-        @popup = { id: id, rect: [x, top, width, rows * 22], scroll: scroll, seen: true }
+        scroll = ((options.index(value) || 0) - rows + 1) * @row
+        @popup = { id: id, rect: [x, top, width, rows * @row], scroll: scroll, seen: true }
         nil
       end
     end
@@ -786,26 +791,26 @@ module Twiddle
 
     # The list opens upward when more options fit above the button, and shows only the rows that fit.
     def option_rows(y, count)
-      return [y + 22, count] unless @view_height
+      return [y + @row, count] unless @view_height
 
-      below = ((@view_height - y) / 22).floor - 1
-      above = (y / 22).floor
+      below = ((@view_height - y) / @row).floor - 1
+      above = (y / @row).floor
       upward = count > below && above > below
       rows = [count, [upward ? above : below, 1].max].min
-      [upward ? y - rows * 22 : y + 22, rows]
+      [upward ? y - rows * @row : y + @row, rows]
     end
     private :option_rows
 
     def draw_options(list, options, selected, hovered, first, rows, x, y, width)
-      list.fill_rect(x, y, width, rows * 22, color(:input))
+      list.fill_rect(x, y, width, rows * @row, color(:input))
       options[first, rows].each_with_index do |option, row|
-        list.fill_rect(x, y + row * 22, width, 22, color(:button_hover)) if first + row == hovered
-        list.fill_rect(x, y + row * 22, 3, 22, color(:accent)) if option == selected
-        list.text(option.to_s, x + 8, y + row * 22 + text_top, color(:text))
+        list.fill_rect(x, y + row * @row, width, @row, color(:button_hover)) if first + row == hovered
+        list.fill_rect(x, y + row * @row, 3, @row, color(:accent)) if option == selected
+        list.text(option.to_s, x + 8, y + row * @row + text_top, color(:text))
       end
       return if rows >= options.length
 
-      list.fill_rect(x + width - 4, y + first * rows * 22 / options.length, 4, [rows * rows * 22 / options.length, 4].max, color(:slider))
+      list.fill_rect(x + width - 4, y + first * rows * @row / options.length, 4, [rows * rows * @row / options.length, 4].max, color(:slider))
     end
     private :draw_options
 
@@ -815,9 +820,9 @@ module Twiddle
       id = @ids.id("#{label}##list")
       claim_id(id)
       x, y = @cursor
-      height = rows * 22
-      range = [options.length - rows, 0].max * 22
-      scroll = @list_scrolls.fetch(id) { ((options.index(value) || 0) - rows + 1) * 22 }
+      height = rows * @row
+      range = [options.length - rows, 0].max * @row
+      scroll = @list_scrolls.fetch(id) { ((options.index(value) || 0) - rows + 1) * @row }
       hovered = hit?(x, y, width, height)
       if hovered
         mark_hover(id)
@@ -825,8 +830,8 @@ module Twiddle
       end
       @list_scrolls[id] = scroll = scroll.clamp(0, range)
       @window[:lists] << [x, y, width, height] if @window && range.positive?
-      first = (scroll / 22).floor
-      index = hovered ? first + ((@input.y - y) / 22).floor : nil
+      first = (scroll / @row).floor
+      index = hovered ? first + ((@input.y - y) / @row).floor : nil
       if index && @input.mouse_pressed
         @active = id
         value = options.fetch(index, value)
@@ -847,16 +852,16 @@ module Twiddle
       right = content_right
       cells = options.map do |option|
         width = text_width(visible_label(option)) + 16
-        @cursor = [left, @cursor[1] + 24] if @cursor[0] > left && @cursor[0] + width > right
+        @cursor = [left, @cursor[1] + @row + 2] if @cursor[0] > left && @cursor[0] + width > right
         x, y = @cursor
-        value = option if draw_button("#{option}###{label}-tab", width, 22, 8)
+        value = option if draw_button("#{option}###{label}-tab", width, @row, 8)
         hovered ||= @widget_hovered
         @cursor = [x + width + 2, y]
         [option, x, y, width]
       end
       @widget_hovered = hovered
-      cells.each { |option, x, y, width| @draw_list.fill_rect(x, y + 20, width, 2, color(:accent)) if option == value }
-      bottom = @cursor[1] + 28
+      cells.each { |option, x, y, width| @draw_list.fill_rect(x, y + @row - 2, width, 2, color(:accent)) if option == value }
+      bottom = @cursor[1] + @row + 6
       @cursor = [left, top]
       advance(bottom - top, cells.map { |_, x, _, width| x + width - left }.max || 0)
       yield(value) if block_given? && value != original
@@ -954,7 +959,7 @@ module Twiddle
       claim_id(id)
       x, y = @cursor
       state = (@drag_states[id] ||= {})
-      hovered = hit?(x, y, width, 18)
+      hovered = hit?(x, y, width, @row - 4)
       mark_hover(id) if hovered
       if hovered && @input.mouse_pressed
         @active = id
@@ -969,7 +974,7 @@ module Twiddle
       end
       caption = captioned(label, value.round(decimals(speed * 100)))
       text(caption, x, y)
-      advance(24, [width, text_width(caption)].max)
+      advance(@row + 2, [width, text_width(caption)].max)
       yield(value) if block_given? && value != state.fetch(:last_value, value)
       state[:last_value] = value
       value
@@ -995,7 +1000,7 @@ module Twiddle
 
     # The hint appears while the field is empty. A password shows a star for each character and cannot be copied.
     def input_text(label, value, width: fit(180), hint: nil, password: false, &block)
-      text_widget(label, value, width, 22, 16, hint: hint, password: password, &block)
+      text_widget(label, value, width, @row, @row - 6, hint: hint, password: password, &block)
     end
 
     # Edits text of several lines, and wraps the ones that are wider than the area.
@@ -1087,7 +1092,7 @@ module Twiddle
     def draw_tooltip(value)
       value = wrapped(value, [TOOLTIP_WIDTH, (@view_width || Float::INFINITY) - 12].min)
       width = text_width(value) + 12
-      height = 20 + value.count("\n") * @font.line_height
+      height = [20, @font.line_height + 8].max + value.count("\n") * @font.line_height
       x = @input.x + 8
       y = @input.y + 8
       x = [@view_width - width, 0].max if @view_width && x + width > @view_width
@@ -1539,8 +1544,14 @@ module Twiddle
       label.to_s.split("##", 2).first.to_s
     end
 
-    # Where text starts in a row of 22 pixels, so that its capital letters are in the middle.
-    def text_top = (22 - @font.ascent) / 2
+    # Where text starts in a row, so that its capital letters are in the middle.
+    def text_top(height = @row)
+      capital = @font.glyph("H").bearing_y
+      ((height - capital) / 2 - (@font.ascent - capital)).floor
+    end
+
+    # Boxes and arrows keep their size, and move to the middle of a high row.
+    def icon_top = (@row - 22) / 2
 
     # The bar of a slider is below its caption.
     def track_top = [12, @font.line_height].max
@@ -1675,7 +1686,7 @@ module Twiddle
     end
 
     def visible_height(state)
-      state[:collapsed] ? 22 : state[:height]
+      state[:collapsed] ? @row : state[:height]
     end
 
     def point_in_rect?(x, y, rectangle)

@@ -6,7 +6,8 @@
 - Ignore the right and the middle mouse button in other widgets. On macOS, the right one clicked them.
 - Show the value under the mouse in `plot_lines` and `plot_bars`.
 - Treat no widget as hovered before the mouse has moved. A widget at the top left of the image was.
-- Center text in buttons, titles, and fields, whatever the font. Text of the built-in font was too high.
+- Center text in buttons, titles, and fields, whatever the font. Text of the built-in font was too high, and that of loaded fonts too low.
+- Make titles, buttons, fields, and list rows higher for fonts with lines of more than 18 pixels. Their text was cut off.
 - Keep the bars of sliders below their captions. They covered the lower part of the text with fonts taller than 12 pixels.
 - Close windows and dialogs with a button in the title: `window("Help", on_close: -> { help = false })`.
 - Let `indent` and `push_id` take a block. The block was ignored, and its widgets did not appear.
