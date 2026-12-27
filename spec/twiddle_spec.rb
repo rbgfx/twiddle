@@ -920,6 +920,59 @@ RSpec.describe Twiddle do
     expect(buttons.map { |command| command[1, 2] }).to eq([[0, 0], [110, 0], [270, 0], [210, 24]])
   end
 
+  describe "context_menu" do
+    let(:ui) { Twiddle::Context.new }
+    let(:picked) { [] }
+
+    def press(name, x, y)
+      %i[mouse_press mouse_release].map { |type| step({ type: type, x: x, y: y, button: 1, button_name: name }) }.first
+    end
+
+    def step(*events)
+      result = []
+      ui.frame(events: events) do |g|
+        %w[first second].each do |row|
+          result << "click #{row}" if g.button(row, width: 100, height: 40)
+          result << [row, g.context_menu(%i[copy delete]) { |option| picked << option }]
+        end
+      end
+      result - [["first", nil], ["second", nil]]
+    end
+
+    def shown
+      step
+      ui.draw_list.commands.filter_map { |command| command.values_at(1, 2, 3) if command[0] == :text && %w[copy delete].include?(command[1]) }
+    end
+
+    it "opens at the pointer for the widget below it and returns the picked option once" do
+      expect(press(:right, 30, 60)).to eq([])
+      expect(shown.map(&:first)).to eq(%w[copy delete])
+      expect(shown.first[1..]).to match([38, be_between(61, 72)])
+      expect(press(:left, 40, 90)).to eq([["second", :delete]])
+      expect(shown).to eq([])
+      expect(picked).to eq([:delete])
+    end
+
+    it "closes with a click outside, and moves with another right click" do
+      press(:right, 30, 10)
+      press(:right, 90, 70)
+      expect(shown.first[1..]).to match([98, be_between(71, 82)])
+      press(:left, 300, 300)
+      expect(shown).to eq([])
+      press(:right, 30, 10)
+      press(:right, 300, 300)
+      expect(shown).to eq([])
+      expect(picked).to be_empty
+    end
+
+    it "clicks widgets only with the left button when the event names it" do
+      clicks = %i[middle left right].map do |name|
+        %i[mouse_press mouse_release].flat_map { |type| step({ type: type, x: 5, y: 5, button: 1, button_name: name }) }
+      end
+      expect(clicks).to eq([[], ["click first"], []])
+    end
+  end
+
   describe "menu" do
     let(:ui) { Twiddle::Context.new }
     let(:menus) { { "File" => %w[New Save], "Edit" => %w[Undo Redo Clear] } }

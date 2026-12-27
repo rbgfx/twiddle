@@ -117,6 +117,7 @@ end
 | <code>color_edit(label, value)</code> | an array of 3 or 4 channels from 0 to 255 |
 | <code>combo</code>, <code>list_box</code>, <code>tabs</code> <code>(label, value, options)</code> | the selected option |
 | <code>menu("File" => ["Save", "Quit"])</code> | the option that was just picked, or <code>nil</code> |
+| <code>context_menu(["Rename", "Delete"])</code> | the option that was just picked, or <code>nil</code>; opens with a right click on the widget before it |
 | <code>collapsing_header(label)</code> | <code>true</code> while open; the block draws its widgets |
 | <code>tree_node(label, open: false, selected: false)</code> | <code>true</code> after a click; the block draws the rows below it |
 | <code>label(text, wrap: false, color: nil)</code>, <code>progress_bar(value)</code>, <code>plot_lines(label, values)</code>, <code>plot_bars(label, values)</code> | no value to keep; <code>wrap: true</code> continues long text in the next line; <code>progress_bar</code> takes 0 to 1, and the plots take <code>minimum:</code> and <code>maximum:</code> to keep their scale, and show the value under the mouse |
@@ -263,6 +264,18 @@ end
 
 While a list is open, moving the pointer to another name opens that list.
 Options can be any objects with <code>to_s</code>, such as symbols.
+
+<code>context_menu</code> opens its list at the pointer when the user presses the right mouse
+button over the widget before it. It needs events with a <code>button_name</code>, which
+RBGL 1.1.0 or newer sends:
+
+~~~ruby
+g.tree_node("notes.txt")
+case g.context_menu(%w[Rename Delete])
+when "Rename" then renaming = true
+when "Delete" then delete_file
+end
+~~~
 
 ### Trees
 

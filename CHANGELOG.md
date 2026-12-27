@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Open a list of commands with a right click on a widget with `context_menu(%w[Rename Delete])`.
+- Ignore the right and the middle mouse button in other widgets. On macOS, the right one clicked them.
 - Show the value under the mouse in `plot_lines` and `plot_bars`.
 - Treat no widget as hovered before the mouse has moved. A widget at the top left of the image was.
 - Center text in buttons, titles, and fields, whatever the font. Text of the built-in font was too high.

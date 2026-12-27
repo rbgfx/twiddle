@@ -18,8 +18,8 @@ module Twiddle
   class Input
     SHORTCUT_MODIFIERS = %i[control command meta super].freeze
     DIGIT_NAMES = %w[zero one two three four five six seven eight nine].freeze
-    # The left button is 0 on Cocoa and terminals but 1 on X11, Wayland, and the web, so the right button of Cocoa,
-    # which is also 1, still clicks. X11 reports wheel steps as buttons 4 to 7.
+    # For events without the name of the button. The left one is 0 on Cocoa and terminals but 1 on X11, Wayland, and
+    # the web, so the right button of Cocoa, which is also 1, clicks then. X11 reports wheel steps as buttons 4 to 7.
     CLICK_BUTTONS = [nil, 0, 1].freeze
     SHORTCUTS = { "a" => :select_all, "c" => :copy, "x" => :cut, "v" => :paste, "z" => :undo, "y" => :redo }.freeze
     private_constant :SHORTCUT_MODIFIERS, :DIGIT_NAMES, :CLICK_BUTTONS, :SHORTCUTS
@@ -27,14 +27,14 @@ module Twiddle
     # keystrokes holds [key, text, modifiers, shortcut] in the order the keys were pressed.
     # Those after a Tab stay for the next frame, which knows the field that they belong to.
     attr_reader :x, :y, :scroll_x, :scroll_y, :chars, :modifiers, :keys_pressed, :keystrokes
-    attr_accessor :mouse_down, :mouse_pressed, :mouse_released
+    attr_accessor :mouse_down, :mouse_pressed, :mouse_released, :right_pressed
 
     def initialize
       reset
     end
 
     def update(events, scale: 1.0)
-      @mouse_pressed = @mouse_released = false
+      @mouse_pressed = @mouse_released = @right_pressed = false
       @scroll_x = @scroll_y = 0
       @chars = +""
       @keys_pressed = []
@@ -45,11 +45,12 @@ module Twiddle
         when :mouse_press
           @x, @y = logical_point(event, scale)
           @buttons_down[event[:button]] = true
-          @mouse_down = @mouse_pressed = true if CLICK_BUTTONS.include?(event[:button])
+          @mouse_down = @mouse_pressed = true if left?(event)
+          @right_pressed = true if event[:button_name]&.to_sym == :right
         when :mouse_release
           @x, @y = logical_point(event, scale)
           @buttons_down.delete(event[:button])
-          @mouse_down, @mouse_released = false, true if CLICK_BUTTONS.include?(event[:button])
+          @mouse_down, @mouse_released = false, true if left?(event)
         when :scroll then @scroll_x += event[:dx].to_f; @scroll_y += event[:dy].to_f
         when :key_press
           key = event[:key]&.to_s&.to_sym
@@ -78,6 +79,8 @@ module Twiddle
 
     private
 
+    def left?(event) = event[:button_name] ? event[:button_name].to_sym == :left : CLICK_BUTTONS.include?(event[:button])
+
     def logical_point(event, scale)
       [event[:x].to_f / scale, event[:y].to_f / scale]
     end
@@ -85,7 +88,7 @@ module Twiddle
     def reset
       # Outside of the image, so that no widget looks hovered before the mouse has moved.
       @x = @y = -1
-      @mouse_down = @mouse_pressed = @mouse_released = false
+      @mouse_down = @mouse_pressed = @mouse_released = @right_pressed = false
       @scroll_x = @scroll_y = 0
       @chars = +""
       @keys_pressed = []
@@ -402,7 +405,7 @@ module Twiddle
       @overlay.clear
       @cursor = [0, 0]
       @line_x = 0
-      @hot = nil
+      @hot = @last_id = nil
       @widget_hovered = false
       @wants_keyboard = false
       @loose_widgets.clear
@@ -738,6 +741,23 @@ module Twiddle
       picked
     end
 
+    # Opens a list of options at the pointer when the user presses the right mouse button over the last widget.
+    # Returns an option in the frame in which the user picks it, and nil in all others.
+    def context_menu(options)
+      id = [@last_id, :context_menu]
+      opened = @widget_hovered && @input.right_pressed
+      @popup = nil if opened
+      x, y = @popup && @popup[:id] == id ? @popup[:at] : [@input.x, @input.y - 22]
+      width = options.map { |option| text_width(option) }.max.to_i + 22
+      left = @view_width ? [[x, @view_width - width].min, 0].max : x
+      index = popup_list(id, options, nil, opened, left, y, width)
+      @popup[:at] = [x, y] if opened
+      return unless index
+
+      yield(options[index]) if block_given?
+      options[index]
+    end
+
     # Opens, draws, and closes the list of a button at a position. Returns the index of the option that was pressed.
     def popup_list(id, options, value, toggled, x, y, width)
       if @popup && @popup[:id] == id
@@ -753,7 +773,7 @@ module Twiddle
         draw_options(@overlay, options, value, index, first, rows, x, top, width)
         @overlay.pop_clip
         @popup[:rect] = [x, top, width, rows * 22]
-        @popup = nil if toggled || @input.mouse_pressed && @active != id
+        @popup = nil if toggled || @input.right_pressed || @input.mouse_pressed && @active != id
         index if @input.mouse_pressed
       elsif toggled
         top, rows = option_rows(y, options.length)
@@ -1693,6 +1713,7 @@ module Twiddle
     # Every widget claims its ID before it checks for the mouse.
     def claim_id(id)
       @widget_hovered = false
+      @last_id = id
       release(id) if @disabled
       return unless @debug
       raise Error, "duplicate widget id: #{id}" if @used_ids.key?(id)
