@@ -252,7 +252,6 @@ module Twiddle
     end
 
     def paste(text)
-      @step = nil
       replace(*selection, text, nil)
     end
 
@@ -268,7 +267,6 @@ module Twiddle
     def delete_to(position)
       return paste("") if selected?
 
-      @step = nil
       replace(*[position, @cursor].minmax, "", nil)
     end
 
@@ -508,13 +506,13 @@ module Twiddle
     # A modal window stays in front of all others, which do not react while it is drawn. It opens in the center.
     # With on_close, the title has a button that calls it. The program then stops drawing the window.
     def window(title, x: nil, y: nil, width: 240, height: 200, modal: false, on_close: nil)
+      outer = [@blocked, @window_interaction_allowed, @cursor, @line_x, @last_x, @last_y, @last_width, @window, @interaction_clip, @columns]
       x ||= modal && @view_width ? [((@view_width - width) / 2).floor, 0].max : 10
       y ||= modal && @view_height ? [((@view_height - height) / 2).floor, 0].max : 10
       state = (@windows[title] ||= { title: title, x: x, y: y, width: width, height: height, cursor: 0, scroll_y: 0, content_height: 0 })
       @window_order << state unless @window_order.include?(state)
       @drawn_modal = state if modal
       keep_title_in_view(state) if @view_width && state.delete(:restored)
-      previous_blocked = @blocked
       @blocked = false if state.equal?(@modal)
       command_start = @draw_list.commands.length
       covered = over_popup? || @blocked
@@ -550,7 +548,6 @@ module Twiddle
           state[:drag_offset_y] = @input.y - state[grip_hit ? :height : :y]
         end
       end
-      previous_window_interaction = @window_interaction_allowed
       @window_interaction_allowed = top_at_point.nil? || top_at_point.equal?(state)
       body_height = state[:collapsed] ? 0 : [state[:height] - @row, 0].max
       body = [state[:x], state[:y] + @row, state[:width], body_height]
@@ -568,12 +565,6 @@ module Twiddle
       @draw_list.fill_rect(collapse_x + 4, state[:y] + icon_top + 10, 7, 1, color(:text)) unless modal
       @draw_list.fill_rect(collapse_x + 7, state[:y] + icon_top + 7, 1, 7, color(:text)) if state[:collapsed]
       draw_cross(state[:x] + state[:width] - 14, state[:y] + icon_top + 7) if on_close
-      previous = @cursor
-      previous_last_y = @last_y
-      previous_line_x = @line_x
-      previous_window = @window
-      previous_interaction_clip = @interaction_clip
-      previous_columns = @columns
       @columns = nil
       @cursor = [state[:x] + 8, state[:y] + @row + 8]
       @cursor[1] -= state[:scroll_y]
@@ -588,21 +579,16 @@ module Twiddle
         (yield self).tap { draw_window_edge(state, body, grip, grip_hit || @window_drag == state && state[:resizing]) }
       end
     ensure
-      @draw_list.pop_clip if pushed_clip
-      state[:content_height] = [@cursor[1] + state[:scroll_y] - body[1], 0].max if state && @cursor && body
-      state[:scroll_y] = [[state[:scroll_y], 0].max, [state[:content_height] - body[3], 0].max].min if state && body
-      @ids.pop if pushed_clip
+      if pushed_clip
+        @draw_list.pop_clip
+        state[:content_height] = [@cursor[1] + state[:scroll_y] - body[1], 0].max
+        state[:scroll_y] = [[state[:scroll_y], 0].max, [state[:content_height] - body[3], 0].max].min
+        @ids.pop
+      end
       if command_start
         @window_ranges << [state, @draw_list.commands.slice!(command_start, @draw_list.commands.length - command_start)]
       end
-      @blocked = previous_blocked if defined?(previous_blocked) && !previous_blocked.nil?
-      @window_interaction_allowed = previous_window_interaction if defined?(previous_window_interaction)
-      @cursor = previous if previous
-      @line_x = previous_line_x if defined?(previous_line_x)
-      @last_y = previous_last_y if defined?(previous_last_y)
-      @window = previous_window if defined?(previous_window)
-      @interaction_clip = previous_interaction_clip if defined?(previous_interaction_clip)
-      @columns = previous_columns if defined?(previous_columns)
+      @blocked, @window_interaction_allowed, @cursor, @line_x, @last_x, @last_y, @last_width, @window, @interaction_clip, @columns = outer
     end
 
     def draw_cross(x, y)
@@ -1176,8 +1162,9 @@ module Twiddle
     private :draw_tooltip
 
     def same_line(x = nil)
+      last_x, last_width = @last_y ? [@last_x, @last_width] : [@cursor[0], 0]
       @cursor[1] = @last_y if @last_y
-      @cursor[0] = x || (@last_x || @cursor[0]) + [(@last_width || 0) + 10, 110].max
+      @cursor[0] = x || last_x + [last_width + 10, 110].max
     end
 
     # Places widgets side by side in rows. Pass the number of equal columns, or the width of each one. A nil width takes
@@ -1712,7 +1699,6 @@ module Twiddle
     end
 
     def draw_text(image, value, x, y, color, clip)
-      return unless @font
       return @font.draw(image, x, y, value, color: color) unless clip
 
       x, y = Integer(x), Integer(y)

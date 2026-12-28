@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Put a widget after `same_line` beside the one before it when a window was drawn between them. It went beside the last widget of that window. The first `same_line` of a window or a column starts at its left edge.
+- Let widgets outside of windows react again after `on_close:` of a window raised an error.
+
 ## [0.9.0] - 2026-12-28
 
 - Explain a value in the place of the options or the range of a widget. `combo` showed the options as its value.

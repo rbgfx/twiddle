@@ -389,11 +389,13 @@ RSpec.describe "Drawing with Twiddle" do
     }
     places = draw.transform_values do |widget|
       ui.frame do |g|
+        g.indent(30)
         widget.call(g)
         g.label("below")
       end
       below = ui.draw_list.commands.last
       ui.frame do |g|
+        g.indent(30)
         widget.call(g)
         g.same_line
         g.label("beside")
@@ -402,6 +404,34 @@ RSpec.describe "Drawing with Twiddle" do
       [[beside[2], beside[3]], [below[2], below[3]]]
     end
     # A color has several rows, and the next widget goes beside the last one.
-    expect(places).to eq(sizes.to_h { |name, (width, height)| [name, [[[width + 10, 110].max, name == :color ? 48 : 0], [0, height]]] })
+    expect(places).to eq(sizes.to_h { |name, (width, height)| [name, [[[width + 10, 110].max + 30, name == :color ? 48 : 0], [30, height]]] })
+  end
+
+  it "makes room for long labels" do
+    label = "M" * 50
+    # A letter has six pixels, and six are free behind the text.
+    widths = {
+      button: ->(g) { g.button(label) }, checkbox: ->(g) { g.checkbox(label, true) }, radio: ->(g) { g.radio(label, 1, 1) },
+      header: ->(g) { g.collapsing_header(label) }, tree: ->(g) { g.tree_node(label) }
+    }.transform_values do |widget|
+      ui.frame do |g|
+        widget.call(g)
+        g.same_line
+        g.label("beside")
+      end
+      ui.draw_list.commands.last[2] - 10
+    end
+    expect(widths).to eq(button: 312, checkbox: 330, radio: 330, header: 330, tree: 330)
+  end
+
+  it "draws disabled widgets halfway between their color and that of a window" do
+    ui.theme(window: [100, 50, 0, 90], text: [200, 100, 50, 250])
+    ui.frame do |g|
+      g.disabled do
+        g.label("one")
+        g.label("two", color: [0, 0, 10, 200])
+      end
+    end
+    expect(ui.draw_list.commands.map(&:last)).to eq([[150, 75, 25, 250], [50, 25, 5, 200]])
   end
 end
