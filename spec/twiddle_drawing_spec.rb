@@ -434,4 +434,65 @@ RSpec.describe "Drawing with Twiddle" do
     end
     expect(ui.draw_list.commands.map(&:last)).to eq([[150, 75, 25, 250], [50, 25, 5, 200]])
   end
+
+  it "keeps the size of boxes and arrows in a higher row, and moves them to its middle" do
+    large = Class.new(SimpleDelegator) { def ascent = 30; def line_height = 40 }.new(Glyphic.default)
+    marks = lambda do |font, widget|
+      context = Twiddle::Context.new(theme: theme, font: font)
+      context.frame(&widget)
+      context.draw_list.commands.select { |command| %i[rect fill_rect line].include?(command[0]) && [theme[:text], theme[:accent]].include?(command.last) }
+    end
+    [
+      ->(g) { g.checkbox("I", true) }, ->(g) { g.radio("I", 1, 1) }, ->(g) { g.combo("I", 1, [1, 2]) },
+      ->(g) { g.collapsing_header("I") }, ->(g) { g.tree_node("I") { nil } }, ->(g) { g.window("I", on_close: -> {}) { nil } }
+    ].each do |widget|
+      expected = marks.call(Glyphic.default, widget).map do |name, x, y, *rest|
+        name == :line ? [name, x, y + 11, rest[0], rest[1] + 11, rest[2]] : [name, x, y + 11, *rest]
+      end
+      expect(expected).not_to be_empty
+      expect(marks.call(large, widget)).to eq(expected)
+    end
+  end
+
+  describe "a list of shapes" do
+    def draw(width, height, &block)
+      ui.draw_list.instance_eval(&block)
+      ui.render(Tessel::Image.new(width, height, fill: [0, 0, 0, 255])).bytes.unpack("N*").map { |color| color == 255 ? "." : "#" }.join.scan(/.{#{width}}/)
+    end
+
+    it "takes the nearest pixels for a line in every direction" do
+      { [0, 0, 7, 2] => %w[##...... ..####.. ......##], [0, 0, 7, 0] => %w[########], [0, 0, 3, 3] => %w[#... .#.. ..#. ...#], [0, 0, 1, 5] => %w[#. #. #. .# .# .#] }.each do |(*from, x, y), rows|
+        { [*from, x, y] => rows, [0, y, x, 0] => rows.reverse, [x, 0, 0, y] => rows.map(&:reverse) }.each do |line, expected|
+          context = Twiddle::Context.new
+          context.draw_list.line(*line, [255, 255, 255, 255])
+          image = context.render(Tessel::Image.new(x + 1, y + 1, fill: [0, 0, 0, 255]))
+          expect(image.bytes.unpack("N*").map { |color| color == 255 ? "." : "#" }.join.scan(/.{#{x + 1}}/)).to eq(expected), line.inspect
+        end
+      end
+    end
+
+    it "ends at the clip, and a clip at the one around it" do
+      white = [255, 255, 255, 255]
+      rows = draw(6, 5) do
+        push_clip(1, 1, 3, 3)
+        push_clip(2, 0, 9, 3)
+        fill_rect(0, 0, 6, 5, white)
+        pop_clip
+        line(0, 3, 5, 3, white)
+        line(1, 0, 1, 4, white)
+        pop_clip
+        fill_rect(5, 4, 1, 1, white)
+      end
+      expect(rows).to eq(%w[...... .###.. .###.. .###.. .....#])
+    end
+
+    it "stretches an image that has only the width or the height of its place" do
+      image = Tessel::Image.new(2, 2, fill: [255, 255, 255, 255])
+      rows = draw(5, 5) do
+        image(image, 0, 0, 5, 2)
+        image(image, 0, 0, 2, 5)
+      end
+      expect(rows).to eq(%w[##### ##### ##... ##... ##...])
+    end
+  end
 end
