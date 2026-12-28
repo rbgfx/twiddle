@@ -128,6 +128,12 @@ RSpec.describe Twiddle do
     expect(changes).to eq([6])
   end
 
+  it "fills a slider from the start of its range" do
+    ui = Twiddle::Context.new
+    ui.frame { |g| g.slider("count", 15, 10..30, width: 100) }
+    expect(ui.draw_list.commands.select { |command| command.first == :fill_rect }.map { |command| command[3] }).to eq([100, 25])
+  end
+
   it "reads Cocoa scroll deltas and scales integer plots proportionally" do
     ui = Twiddle::Context.new
     ui.frame(events: [{ type: :scroll, dx: 2.5, dy: -3.0, modifiers: [:shift] }]) do |g|
@@ -160,6 +166,9 @@ RSpec.describe Twiddle do
     expect(texts.call(:plot_bars, left + 30, top + 10, [16, Float::NAN, 15, 22])).to eq([])
     expect(texts.call(:plot_lines, left + 52, top + 10, [0.5, 1 / 3r, 2])).to eq(["0.333"])
     expect(texts.call(:plot_lines, left + 95, top + 10, [0.5, 1 / 3r, 2])).to eq(["2"])
+    texts.call(:plot_lines, left + 52, top + 10, [10, 15, 30])
+    dot = ui.draw_list.commands.find { |command| command.first == :fill_rect && command[5].first(3) == [250, 0, 0] && command[3, 2] == [5, 5] }
+    expect(dot[1, 2]).to eq([left + 50 - 2, top + 30 - 2])
     expect(texts.call(:plot_lines, left + 50, top + 10, [7])).to eq(["7"])
     expect(texts.call(:plot_lines, left + 50, 110, [1, 2])).to eq([])
   end
@@ -835,6 +844,22 @@ RSpec.describe Twiddle do
       expect(edit(text, key(:delete))).to eq("oree")
     end
 
+    it "selects a line with three clicks, and a word at its end with two" do
+      replace = lambda do |clicks, line, column|
+        ui.frame(delta_time: 1) {}
+        text = "one two\n\nthree"
+        clicks.times { text = click(text, line, column) }
+        edit(text, write("-"))
+      end
+      expect([[0, 0], [0, 7], [1, 0], [2, 5]].map { |line, column| replace.call(3, line, column) }).to eq(["-\n\nthree", "-\n\nthree", "one two\n-\nthree", "one two\n\n-"])
+      expect([[0, 7], [1, 0], [2, 5]].map { |line, column| replace.call(2, line, column) }).to eq(["one -\n\nthree", "one two\n-\nthree", "one two\n\n-"])
+    end
+
+    it "deletes only the selection with the keys that delete a word" do
+      text = click("one two", 0, 7)
+      expect(edit(text, key(:left, :shift), key(:backspace, :alt))).to eq("one tw")
+    end
+
     it "scrolls to the cursor and with the wheel, but not its window" do
       text = (1..20).map(&:to_s).join("\n")
       draw = lambda do |*events|
@@ -981,6 +1006,10 @@ RSpec.describe Twiddle do
     value = 0..0
     expect(drag.call(1, 100)).to eq(0..50)
 
+    ui.frame { |g| g.range_slider("age", 20..25, 10..30, width: 200) }
+    rail, chosen, *handles = ui.draw_list.commands.select { |command| command.first == :fill_rect }.map { |command| command.values_at(1, 3) }
+    expect([rail, chosen, handles]).to eq([[0, 200], [100, 50], [[99, 3], [149, 3]]])
+
     ui.frame { |g| expect(g.range_slider("x", 0.25..7, 0.5..2.0)).to eq(0.5..2.0) }
     expect { ui.frame { |g| g.range_slider("x", 1..2, 3..3) } }.to raise_error(ArgumentError, "slider range must increase")
   end
@@ -1053,6 +1082,16 @@ RSpec.describe Twiddle do
       expect(press(:left, 40, 90)).to eq([["second", :delete]])
       expect(shown).to eq([])
       expect(picked).to eq([:delete])
+    end
+
+    it "stays inside of the image and marks the option under the pointer" do
+      step
+      ui.render(Tessel::Image.new(100, 200))
+      press(:right, 95, 10)
+      step({ type: :mouse_move, x: 90, y: 50 })
+      list, mark = ui.draw_list.commands.select { |command| command[0] == :fill_rect && [44, 22].include?(command[4]) }.last(2)
+      expect([list[1] + list[3], mark[1] + mark[3], mark[2], mark[5]]).to eq([100, 100, list[2] + 22, ui.theme[:button_hover]])
+      expect(list[3]).to be > Glyphic.default.text_width("delete") + 8
     end
 
     it "closes with a click outside, and moves with another right click" do
@@ -1214,6 +1253,14 @@ RSpec.describe Twiddle do
 
       it "opens upward and shows the selected option" do
         expect(open_list(150)).to eq([[6, 14], [7, 36], [8, 58], [9, 80]])
+      end
+
+      it "marks the selected option and the part of the list that is visible" do
+        open_list(150)
+        choose(150, { type: :mouse_move, x: 20, y: 60 })
+        marks = ui.draw_list.commands.select { |command| command[0] == :fill_rect }.group_by(&:last).transform_values { |commands| commands.last.values_at(2, 4) }
+        # Four of 20 options are visible, after the first five.
+        expect(marks.values_at(*ui.theme.values_at(:accent, :button_hover, :slider))).to eq([[78, 22], [56, 22], [12 + 88 / 4, 88 / 5]])
       end
 
       it "opens downward when the options fit there" do
@@ -1775,6 +1822,22 @@ RSpec.describe Twiddle do
     expect([gui.wants_mouse?, gui.wants_keyboard?]).to eq([false, false])
     expect(image.width).to eq(32)
     expect(window.pixels.bytesize).to eq(32 * 24 * 4)
+  end
+
+  it "tells two quick clicks in an rbgl window from two slow ones" do
+    now = 100.0
+    allow(Process).to receive(:clock_gettime).and_return(now)
+    typed = [0.05, 2].map do |pause|
+      gui = Twiddle::RBGL.attach(Struct.new(:width, :height).new(200, 50))
+      text = "one two"
+      click = %i[mouse_press mouse_release].map { |type| [{ type: type, x: 5, y: 5 }] }
+      [*click, *click, [{ type: :key_press, char: "-" }]].each do |events|
+        allow(Process).to receive(:clock_gettime).and_return(now += pause)
+        gui.frame(events: events) { |g| text = g.input_text("a", text) }
+      end
+      text
+    end
+    expect(typed).to eq(["- two", "-one two"])
   end
 
   it "shares the clipboard of an rbgl window only if the window has one" do
