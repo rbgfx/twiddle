@@ -189,7 +189,7 @@ help = true
 
 ui.frame(events: []) do |g|
   g.window("Scene") { help = true if g.button("help") }
-  g.window("Help", x: 260, on_close: -> { help = false }) { g.label("Drag to turn the scene.") } if help
+  g.window("Help", x: 260, width: 210, on_close: -> { help = false }) { g.label("Drag to turn the scene.") } if help
 end
 ~~~
 
