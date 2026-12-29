@@ -493,4 +493,103 @@ RSpec.describe "The mouse and the keyboard in Twiddle" do
     owners = [[press_with[100, 1]], [move(5, 5)], [press_with[5, 3]], [release_with[5, 1]], [release_with[5, 3]], [move(5, 5)], [press_with[5, 1]], [move(100, 5)], [release_with[100, 1]], [move(100, 5)]].map { |events| frames(events, &draw) && ui.wants_mouse? }
     expect(owners).to eq([false, false, false, false, false, true, true, true, true, false])
   end
+
+  it "counts in the pixels of the widgets when they are drawn larger" do
+    large = Twiddle::Context.new(scale: 2)
+    pressed = [[90, 20], [30, 60]].map do |x, y|
+      large.frame(events: click(x, y)) { |g| [g.button("one", width: 50), g.button("two", width: 50)] }.then { nil }
+      large.frame(events: []) { nil }
+      result = nil
+      large.frame(events: click(x, y)) { |g| result = [g.button("one", width: 50), g.button("two", width: 50)] }
+      result
+    end
+    expect(pressed).to eq([[true, false], [false, true]])
+
+    image = Tessel::Image.new(400, 200)
+    large.frame(events: []) { |g| g.window("Ask", modal: true, width: 100, height: 60) { nil } }
+    large.render(image)
+    other = Twiddle::Context.new(scale: 2)
+    other.frame(events: []) { nil }
+    other.render(image)
+    other.frame(events: []) { |g| g.window("Ask", modal: true, width: 100, height: 60) { nil } }
+    expect(other.layout["Ask"].values_at("x", "y")).to eq([50, 20])
+  end
+
+  it "fills a range that does not start at zero between its handles" do
+    value = 10.0..20.0
+    frames([], press(25, 5)) { |g| value = g.range_slider("Span", value, 10.0..20.0, width: 100) }
+    expect(value).to eq(12.5..20.0)
+    expect(rects(:accent).first.values_at(0, 2)).to eq([25, 75])
+  end
+
+  it "draws lines and bars between the lowest and the highest value" do
+    lines = lambda do |*values, **options|
+      frames([]) { |g| g.plot_lines("Load", values, width: 100, height: 40, **options) }
+      ui.draw_list.commands.select { |command| command[0] == :line }.map { |command| command[1, 4].map(&:round) }
+    end
+    expect(lines.call(10, 15, 20, minimum: 10, maximum: 20)).to eq([[0, 40, 50, 20], [50, 20, 100, 0]])
+    expect(lines.call(-5, 5, minimum: -10, maximum: 10)).to eq([[0, 30, 100, 10]])
+
+    bars = lambda do |count|
+      frames([]) { |g| g.plot_bars("Load", [1] * count, width: 90, height: 40) }
+      rects(:plot).map { |rectangle| rectangle[2] }.uniq
+    end
+    expect([3, 30, 45].map(&bars)).to eq([[29], [2], [2]])
+    expect(ui.draw_list.commands.find { |command| command[0] == :text && command[1] == "Load" }[2, 2]).to eq([98, ui.send(:text_top)])
+  end
+
+  it "opens a part of a tree only if the mouse was pressed on it" do
+    found = frames(press(300, 300), release(5, 5), press(5, 5), release(5, 5)) do |g|
+      open = false
+      g.tree_node("Node") { open = true }
+      open
+    end
+    expect(found).to eq([false, false, false, true])
+  end
+
+  it "takes a click for the character under it, wherever the field stands" do
+    text = "abcdef"
+    draw = lambda do |g|
+      g.indent(60)
+      text = g.input_text("Name", text, width: 90)
+    end
+    frames(click(80, 5), [], [], [], [], [], click(64 + width_of("abc"), 5), type("X"), &draw)
+    expect(text).to eq("abcXdef")
+  end
+
+  it "places a widget beside the last name of a menu" do
+    names = %w[File Edit Window Developer Help]
+    frames([]) do |g|
+      g.indent(30)
+      g.menu(names.to_h { |name| [name, %w[a b]] })
+      g.same_line
+      g.button("Next", width: 50)
+    end
+    expect(rects(:button).last.first).to eq(30 + names.sum { |name| width_of(name) + 16 } + 10)
+  end
+
+  it "draws the part of a picture that is not scrolled out of a window" do
+    picture = Tessel::Image.new(40, 100).fill_rect(0, 0, 40, 100, [255, 0, 0, 255])
+    image = Tessel::Image.new(200, 200)
+    draw = lambda do |g|
+      g.window("Pictures", x: 0, y: 0, width: 150, height: 90) { g.image(picture) }
+    end
+    red = [[], [move(50, 50), scroll(-1)]].map do |events|
+      frames(events, [], &draw)
+      ui.render(image)
+      (0...200).select { |y| image[20, y].first(3) == [255, 0, 0] }
+    end
+    expect(red.first.first).to eq(30)
+    expect(red.last).to eq([*22..red.first.last])
+  end
+
+  it "marks a folded window with a cross and an open one with a line" do
+    marks = [[], click(231, 10)].map do |events|
+      frames(events, []) { |g| g.window("One", x: 0, y: 0, width: 240, height: 90) { nil } }
+      rects(:text).map { |x, y, width, height| [x, y - ui.send(:icon_top), width, height] }
+    end
+    expect(marks.first).to include([226, 10, 7, 1])
+    expect(marks.first).not_to include([229, 7, 1, 7])
+    expect(marks.last).to include([226, 10, 7, 1], [229, 7, 1, 7])
+  end
 end
