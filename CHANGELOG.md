@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.9.1] - 2026-12-30
 
 - Put a widget after `same_line` beside the one before it when a window was drawn between them. It went beside the last widget of that window. The first `same_line` of a window or a column starts at its left edge.
 - Let widgets outside of windows react again after `on_close:` of a window raised an error.
